@@ -2,12 +2,14 @@
 
 namespace App\Services;
 
+use App\Support\SmsSettings;
 use App\Support\SmsText;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Envoi de SMS via MTarget (authentification HTTP Basic).
+ * Envoi de SMS par l'agrégateur actif (choisi dans la console plateforme), avec secours éventuel.
+ * MTarget : authentification HTTP Basic.
  * Documentation : https://developers.m-target.com/
  * Chaque message est converti en GSM-7 et limité à 159 caractères : 1 message = 1 SMS = 1 crédit.
  */
@@ -23,20 +25,56 @@ class SmsService
      */
     public function send(string $to, string $message, ?string $remoteId = null): array
     {
-        $msisdn = self::normalizePhone($to);
-        if (!$msisdn) {
-            return ['success' => false, 'message' => 'Numéro de téléphone invalide.'];
+        $chain = SmsSettings::chain();
+        if (!$chain) {
+            Log::warning('SMS non envoyé : envoi de SMS désactivé sur la plateforme');
+
+            return ['success' => false, 'message' => 'L’envoi de SMS est momentanément désactivé.'];
         }
 
-        $config = config('services.mtarget');
-        if (empty($config['username']) || empty($config['password'])) {
-            Log::error('SMS non envoyé : identifiants MTarget manquants');
+        $result = ['success' => false, 'message' => self::FAILURE];
+        foreach ($chain as $index => $provider) {
+            if ($index > 0) {
+                Log::warning('SMS : bascule sur l’agrégateur de secours', ['provider' => $provider]);
+            }
+            $result = $this->sendWith($provider, $to, $message, $remoteId);
+            // Numéro invalide : inutile d'essayer un autre agrégateur.
+            if (($result['success'] ?? false) || ($result['code'] ?? null) === -2 || ($result['invalid'] ?? false)) {
+                return $result;
+            }
+        }
 
-            return ['success' => false, 'message' => self::FAILURE];
+        return $result;
+    }
+
+    /** Envoi par un agrégateur donné, sans secours (utilisé aussi pour les SMS de test). */
+    public function sendWith(string $provider, string $to, string $message, ?string $remoteId = null): array
+    {
+        $msisdn = self::normalizePhone($to);
+        if (!$msisdn) {
+            return ['success' => false, 'invalid' => true, 'message' => 'Numéro de téléphone invalide.'];
         }
 
         // Garantit un seul SMS, même si l'appelant a oublié de passer par SmsText::render().
         $text = SmsText::cut(SmsText::gsm($message), SmsText::MAX);
+
+        return match ($provider) {
+            'mtarget' => $this->sendViaMtarget($msisdn, $text, $remoteId),
+            default => ['success' => false, 'message' => self::FAILURE],
+        };
+    }
+
+    private function sendViaMtarget(string $msisdn, string $text, ?string $remoteId): array
+    {
+        $config = SmsSettings::config('mtarget') + [
+            'timeout' => config('services.mtarget.timeout', 30),
+            'verify_ssl' => config('services.mtarget.verify_ssl', true),
+        ];
+        if (empty($config['url']) || empty($config['username']) || empty($config['password'])) {
+            Log::error('SMS non envoyé : identifiants MTarget manquants');
+
+            return ['success' => false, 'message' => self::FAILURE];
+        }
 
         $payload = array_filter([
             'msg' => $text,

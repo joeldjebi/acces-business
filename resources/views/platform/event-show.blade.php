@@ -2,97 +2,85 @@
 
 @section('title', 'Détail événement')
 
+@php
+    $pillTones = ['active' => 'success', 'publie' => 'success', 'present' => 'success', 'paid' => 'success', 'verified' => 'success',
+        'annule' => 'danger', 'absent' => 'danger', 'expired' => 'danger', 'en_attente' => 'warning', 'pending' => 'warning', 'brouillon' => ''];
+    $pillLabels = ['publie' => 'Publié', 'brouillon' => 'Brouillon', 'annule' => 'Annulé'];
+@endphp
+
 @push('styles')
 <style>
-    .platform { --ink:#171713; --muted:#746f65; --line:#dfd7cb; --panel:#fffefa; --soft:#f8f4ec; --gold:#b98943; max-width:1480px; margin:0 auto; color:#2c2a25; }
-    .panel,.metric { background:var(--panel); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 42px rgba(39,33,25,.055); padding:20px; }
-    .muted { color:var(--muted); }
-    .grid { display:grid; gap:18px; }
-    .metrics { grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:18px; }
-    .main-grid { grid-template-columns:minmax(0,1.1fr) minmax(360px,.9fr); align-items:start; }
-    .metric span { color:var(--muted); display:block; font-size:.74rem; font-weight:600; letter-spacing:.08em; text-transform:uppercase; }
-    .metric strong { color:var(--ink); display:block; font-size:1.85rem; font-weight:600; margin-top:8px; }
-    .section-title { color:var(--ink); font-size:1rem; font-weight:600; margin:0 0 4px; }
-    .status-pill { border-radius:999px; display:inline-flex; font-size:.78rem; font-weight:600; padding:6px 10px; white-space:nowrap; }
-    .status-active,.status-publie,.status-present,.status-paid,.status-verified { background:rgba(46,123,101,.12); color:#2e7b65; }
-    .status-annule,.status-absent,.status-expired { background:rgba(164,81,74,.13); color:#a4514a; }
-    .status-brouillon,.status-en_attente,.status-pending { background:rgba(185,137,67,.14); color:#8a6128; }
-    .detail-grid { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .detail-item { background:var(--soft); border:1px solid var(--line); border-radius:14px; padding:13px; }
-    .detail-item span { color:var(--muted); display:block; font-size:.74rem; font-weight:600; letter-spacing:.07em; text-transform:uppercase; }
-    .detail-item strong { color:var(--ink); display:block; font-weight:600; margin-top:5px; overflow-wrap:anywhere; }
-    .mini-table { border-collapse:separate; border-spacing:0; width:100%; }
-    .mini-table th { color:var(--muted); font-size:.72rem; font-weight:600; letter-spacing:.07em; padding:0 10px 10px; text-transform:uppercase; white-space:nowrap; }
-    .mini-table td { border-top:1px solid var(--line); padding:12px 10px; vertical-align:middle; }
-    @media (max-width:1100px){ .metrics,.main-grid,.detail-grid{grid-template-columns:1fr;} .mini-table{min-width:760px;} }
+    .platform { margin: 0 auto; max-width: 1240px; }
+    .ev-grid { align-items: start; display: grid; gap: 20px; grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr); }
+    .ev-col { display: grid; gap: 20px; min-width: 0; }
+    .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+    .fact { border-top: 1px solid var(--app-line); padding: 11px 0; min-width: 0; }
+    .fact:nth-child(-n+2) { border-top: 0; }
+    .fact span { color: var(--app-muted); display: block; font-size: .78rem; }
+    .fact strong { color: var(--app-ink); display: block; font-size: .9rem; font-weight: 500; margin-top: 2px; overflow-wrap: anywhere; }
+    .ev-desc { background: var(--app-soft); border-radius: 14px; color: var(--app-text); font-size: .88rem; line-height: 1.55; margin-top: 16px; padding: 14px 16px; }
+    .list-row { align-items: center; display: flex; gap: 12px; justify-content: space-between; padding: 12px 24px; }
+    .list-row + .list-row { border-top: 1px solid var(--app-line); }
+    @media (max-width: 1100px) { .ev-grid { grid-template-columns: 1fr; } }
+    @media (max-width: 575.98px) { .facts { grid-template-columns: 1fr; } .fact:nth-child(2) { border-top: 1px solid var(--app-line); } }
 </style>
 @endpush
 
 @section('content')
 <div class="platform">
-    <div class="d-flex justify-content-between align-items-end gap-3 mb-4">
-        <div>
-            <div class="text-uppercase" style="color:#b98943;font-size:.76rem;font-weight:600;letter-spacing:.12em;">{{ $organization->name }} · événement</div>
-            <h1 class="mb-1" style="font-weight:600;">{{ $event->titre }}</h1>
-            <p class="muted mb-0">{{ $event->slug }} · {{ optional($event->date_debut)->format('d/m/Y') ?: 'date non définie' }}</p>
-        </div>
-        <a href="{{ route('platform.organizations.show', $organization) }}#events" class="btn btn-outline-dark">
-            <i class="bi bi-arrow-left me-2"></i> Organisation
-        </a>
-    </div>
+    <x-app.page-header :title="$event->titre" :subtitle="$organization->name . ' · ' . (optional($event->date_debut)->format('d/m/Y') ?: 'date non définie')">
+        <x-slot:actions>
+            <a href="{{ route('platform.organizations.show', $organization) }}#events" class="ui-btn ui-btn-ghost"><i class="bi bi-chevron-left"></i>{{ $organization->name }}</a>
+        </x-slot:actions>
+    </x-app.page-header>
 
-    <section class="grid metrics">
-        <article class="metric"><span>Inscriptions</span><strong>{{ $registrationsCount }}</strong></article>
-        <article class="metric"><span>Liens envoyés</span><strong>{{ $accessLinksCount }}</strong></article>
-        <article class="metric"><span>Codes de vérification</span><strong>{{ $otpCount }}</strong></article>
-        <article class="metric"><span>Vues</span><strong>{{ $event->vues ?? 0 }}</strong></article>
+    <section class="ui-stats">
+        <article class="ui-stat"><div class="ui-stat-top"><span>Inscriptions</span><i class="bi bi-person-check"></i></div><strong>{{ $registrationsCount }}</strong></article>
+        <article class="ui-stat"><div class="ui-stat-top"><span>Liens envoyés</span><i class="bi bi-send"></i></div><strong>{{ $accessLinksCount }}</strong></article>
+        <article class="ui-stat"><div class="ui-stat-top"><span>Codes de vérification</span><i class="bi bi-shield-check"></i></div><strong>{{ $otpCount }}</strong></article>
+        <article class="ui-stat"><div class="ui-stat-top"><span>Vues</span><i class="bi bi-eye"></i></div><strong>{{ $event->vues ?? 0 }}</strong></article>
     </section>
 
-    <div class="grid main-grid">
-        <main class="grid">
-            <section class="panel">
-                <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
-                    <div>
-                        <h2 class="section-title">Informations événement</h2>
-                        <p class="muted mb-0">Données principales, publication, visibilité et propriétaire.</p>
+    <div class="ev-grid">
+        <main class="ev-col">
+            <section class="ui-card">
+                <div class="ui-card-head has-border">
+                    <div><h2>Informations</h2><p>{{ $event->slug }}</p></div>
+                    <span class="ui-pill dot {{ $pillTones[$event->statut] ?? '' }}">{{ $pillLabels[$event->statut] ?? ucfirst($event->statut) }}</span>
+                </div>
+                <div class="ui-card-body">
+                    <div class="facts">
+                        <div class="fact"><span>Catégorie</span><strong>{{ optional($event->category)->libelle ?: '—' }}</strong></div>
+                        <div class="fact"><span>Visibilité</span><strong>{{ optional($event->visibilite)->libelle ?: '—' }}</strong></div>
+                        <div class="fact"><span>Créateur</span><strong>{{ optional($event->user)->name ?: '—' }}</strong></div>
+                        <div class="fact"><span>Publication</span><strong>{{ optional($event->date_publication)->format('d/m/Y H:i') ?: '—' }}</strong></div>
+                        <div class="fact"><span>Début</span><strong>{{ optional($event->date_debut)->format('d/m/Y') ?: '—' }} {{ $event->heure_debut ?: '' }}</strong></div>
+                        <div class="fact"><span>Fin</span><strong>{{ optional($event->date_fin)->format('d/m/Y') ?: '—' }} {{ $event->heure_fin ?: '' }}</strong></div>
+                        <div class="fact"><span>Tarification</span><strong>{{ optional($event->typeTarification)->libelle ?: '—' }}</strong></div>
+                        <div class="fact"><span>Prix</span><strong>{{ $event->prix ? number_format((float) $event->prix, 0, ',', ' ') . ' ' . optional($event->devise)->libelle : 'Gratuit' }}</strong></div>
                     </div>
-                    <span class="status-pill status-{{ $event->statut }}">{{ ucfirst($event->statut) }}</span>
+                    @if($event->description)
+                        <div class="ev-desc">{!! nl2br(e($event->description)) !!}</div>
+                    @endif
                 </div>
-                <div class="detail-grid">
-                    <div class="detail-item"><span>Catégorie</span><strong>{{ optional($event->category)->libelle ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Visibilité</span><strong>{{ optional($event->visibilite)->libelle ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Créateur</span><strong>{{ optional($event->user)->name ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Publication</span><strong>{{ optional($event->date_publication)->format('d/m/Y H:i') ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Début</span><strong>{{ optional($event->date_debut)->format('d/m/Y') ?: '-' }} {{ $event->heure_debut ?: '' }}</strong></div>
-                    <div class="detail-item"><span>Fin</span><strong>{{ optional($event->date_fin)->format('d/m/Y') ?: '-' }} {{ $event->heure_fin ?: '' }}</strong></div>
-                    <div class="detail-item"><span>Tarification</span><strong>{{ optional($event->typeTarification)->libelle ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Prix</span><strong>{{ $event->prix ? number_format((float) $event->prix, 0, ',', ' ') . ' ' . optional($event->devise)->libelle : 'Gratuit' }}</strong></div>
-                </div>
-                @if($event->description)
-                    <div class="mt-3 muted">{!! nl2br(e($event->description)) !!}</div>
-                @endif
             </section>
 
-            <section class="panel">
-                <h2 class="section-title">Inscriptions récentes</h2>
-                <p class="muted">Participants et réponses associés à cet événement.</p>
+            <section class="ui-card" style="overflow: hidden">
+                <div class="ui-card-head has-border"><div><h2>Inscriptions récentes</h2><p>Participants et réponses de cet événement.</p></div></div>
                 <div class="table-responsive">
-                    <table class="mini-table">
+                    <table class="ui-table">
                         <thead><tr><th>Participant</th><th>Contact</th><th>Fonction</th><th>Réponse</th><th>Inscription</th></tr></thead>
                         <tbody>
                             @forelse($registrations as $registration)
                                 <tr>
-                                    <td>
-                                        <strong>{{ trim(($registration->prenom ?? '') . ' ' . ($registration->nom ?? '')) ?: 'Invité' }}</strong>
-                                        <div class="muted">{{ $registration->entreprise ?: '-' }}</div>
-                                    </td>
-                                    <td>{{ $registration->email }}<div class="muted">{{ $registration->telephone ?: '-' }}</div></td>
-                                    <td>{{ $registration->fonction ?: '-' }}</td>
-                                    <td><span class="status-pill status-{{ $registration->statut_reponse }}">{{ str_replace('_', ' ', ucfirst($registration->statut_reponse)) }}</span></td>
-                                    <td>{{ optional($registration->date_inscription)->format('d/m/Y H:i') ?: '-' }}</td>
+                                    <td><div class="ui-person"><div><strong>{{ trim(($registration->prenom ?? '') . ' ' . ($registration->nom ?? '')) ?: 'Invité' }}</strong><small>{{ $registration->entreprise ?: '—' }}</small></div></div></td>
+                                    <td><div class="ui-person"><div><strong style="font-weight: 400">{{ $registration->email }}</strong><small>{{ $registration->telephone ?: '—' }}</small></div></div></td>
+                                    <td>{{ $registration->fonction ?: '—' }}</td>
+                                    <td><span class="ui-pill dot {{ $pillTones[$registration->statut_reponse] ?? '' }}">{{ str_replace('_', ' ', ucfirst($registration->statut_reponse)) }}</span></td>
+                                    <td class="text-nowrap" style="color: var(--app-muted)">{{ optional($registration->date_inscription)->format('d/m/Y H:i') ?: '—' }}</td>
                                 </tr>
                             @empty
-                                <tr><td colspan="5" class="muted text-center py-4">Aucune inscription.</td></tr>
+                                <tr><td colspan="5"><div class="ui-empty"><i class="bi bi-person-x"></i><strong>Aucune inscription</strong>Les réponses des invités apparaîtront ici.</div></td></tr>
                             @endforelse
                         </tbody>
                     </table>
@@ -100,48 +88,44 @@
             </section>
         </main>
 
-        <aside class="grid">
-            <section class="panel">
-                <h2 class="section-title">Localisation & contact</h2>
-                <div class="detail-grid">
-                    <div class="detail-item"><span>Lieu</span><strong>{{ $event->lieu ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Ville</span><strong>{{ $event->ville ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Pays</span><strong>{{ $event->pays ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Code postal</span><strong>{{ $event->code_postal ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Organisateur</span><strong>{{ $event->organisateur ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Email</span><strong>{{ $event->email_contact ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Téléphone</span><strong>{{ $event->telephone ?: '-' }}</strong></div>
-                    <div class="detail-item"><span>Site web</span><strong>{{ $event->site_web ?: '-' }}</strong></div>
+        <aside class="ev-col">
+            <section class="ui-card">
+                <div class="ui-card-head"><div><h2>Lieu et contact</h2></div></div>
+                <div class="ui-card-body pt-0">
+                    <div class="facts">
+                        <div class="fact"><span>Lieu</span><strong>{{ $event->lieu ?: '—' }}</strong></div>
+                        <div class="fact"><span>Ville</span><strong>{{ $event->ville ?: '—' }}</strong></div>
+                        <div class="fact"><span>Pays</span><strong>{{ $event->pays ?: '—' }}</strong></div>
+                        <div class="fact"><span>Code postal</span><strong>{{ $event->code_postal ?: '—' }}</strong></div>
+                        <div class="fact"><span>Organisateur</span><strong>{{ $event->organisateur ?: '—' }}</strong></div>
+                        <div class="fact"><span>Téléphone</span><strong>{{ $event->telephone ?: '—' }}</strong></div>
+                        <div class="fact"><span>Email</span><strong>{{ $event->email_contact ?: '—' }}</strong></div>
+                        <div class="fact"><span>Site web</span><strong>{{ $event->site_web ?: '—' }}</strong></div>
+                    </div>
                 </div>
             </section>
 
-            <section class="panel">
-                <h2 class="section-title">Liens d'invitation</h2>
+            <section class="ui-card">
+                <div class="ui-card-head has-border"><div><h2>Liens d’invitation</h2></div></div>
                 @forelse($accessLinks as $link)
-                    <div class="d-flex justify-content-between gap-3 py-2 border-top">
-                        <div>
-                            <strong>{{ $link->email_destinataire }}</strong>
-                            <div class="muted">{{ optional($link->envoye_le)->format('d/m/Y H:i') ?: '-' }}</div>
-                        </div>
-                        <span class="status-pill {{ $link->est_utilise ? 'status-active' : 'status-pending' }}">{{ $link->est_utilise ? 'Utilisé' : 'Envoyé' }}</span>
+                    <div class="list-row">
+                        <div class="ui-person"><div><strong>{{ $link->email_destinataire }}</strong><small>{{ optional($link->envoye_le)->format('d/m/Y H:i') ?: '—' }}</small></div></div>
+                        <span class="ui-pill dot {{ $link->est_utilise ? 'success' : 'info' }}">{{ $link->est_utilise ? 'Utilisé' : 'Envoyé' }}</span>
                     </div>
                 @empty
-                    <div class="muted">Aucun lien envoyé.</div>
+                    <div class="ui-empty"><i class="bi bi-send"></i>Aucun lien envoyé.</div>
                 @endforelse
             </section>
 
-            <section class="panel">
-                <h2 class="section-title">Codes de vérification</h2>
+            <section class="ui-card">
+                <div class="ui-card-head has-border"><div><h2>Codes de vérification</h2></div></div>
                 @forelse($otpVerifications as $otp)
-                    <div class="d-flex justify-content-between gap-3 py-2 border-top">
-                        <div>
-                            <strong>{{ $otp->email }}</strong>
-                            <div class="muted">Expire: {{ optional($otp->expires_at)->format('d/m/Y H:i') ?: '-' }}</div>
-                        </div>
-                        <span class="status-pill {{ $otp->is_verified ? 'status-verified' : 'status-pending' }}">{{ $otp->is_verified ? 'Vérifié' : 'En attente' }}</span>
+                    <div class="list-row">
+                        <div class="ui-person"><div><strong>{{ $otp->email }}</strong><small>Expire le {{ optional($otp->expires_at)->format('d/m/Y H:i') ?: '—' }}</small></div></div>
+                        <span class="ui-pill dot {{ $otp->is_verified ? 'success' : 'warning' }}">{{ $otp->is_verified ? 'Vérifié' : 'En attente' }}</span>
                     </div>
                 @empty
-                    <div class="muted">Aucun code de vérification.</div>
+                    <div class="ui-empty"><i class="bi bi-shield-check"></i>Aucun code de vérification.</div>
                 @endforelse
             </section>
         </aside>

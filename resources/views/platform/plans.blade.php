@@ -4,109 +4,135 @@
 
 @push('styles')
 <style>
-    .platform { --ink:#171713; --muted:#746f65; --line:#dfd7cb; --panel:#fffefa; max-width:1480px; margin:0 auto; color:#2c2a25; }
-    .panel { background:var(--panel); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 42px rgba(39,33,25,.055); padding:20px; }
-    .muted { color:var(--muted); }
-    .form-control,.form-select { border:1px solid var(--line); border-radius:10px; min-height:42px; }
-    textarea.form-control { min-height:96px; }
-    .btn-dark { background:#171713; border:0; border-radius:10px; }
-    .btn-icon { align-items:center; display:inline-flex; height:38px; justify-content:center; width:42px; }
-    .platform-table { border-collapse:separate; border-spacing:0; width:100%; }
-    .platform-table th { color:var(--muted); font-size:.72rem; font-weight:600; letter-spacing:.08em; padding:0 10px 12px; text-transform:uppercase; white-space:nowrap; }
-    .platform-table td { border-top:1px solid var(--line); padding:12px 10px; vertical-align:top; }
-    .status-pill { border-radius:999px; display:inline-flex; font-size:.78rem; font-weight:600; padding:6px 10px; white-space:nowrap; }
-    .status-on { background:rgba(46,123,101,.12); color:#2e7b65; }
-    .status-off { background:rgba(164,81,74,.13); color:#a4514a; }
-    .modal-content { border:0; border-radius:18px; }
-    .modal-header { border-bottom:1px solid var(--line); }
+    .pf-page { margin: 0 auto; max-width: 1180px; }
+    .pf-list { display: grid; gap: 20px; }
+    .pf-group + .pf-group { border-top: 1px solid var(--app-line); margin-top: 22px; padding-top: 22px; }
+    .pf-group-title { color: var(--app-muted); font-size: .8rem; font-weight: 500; margin: 0 0 12px; }
+    .pf-options { display: flex; flex-wrap: wrap; gap: 10px 28px; }
+    .pf-options .form-check { margin: 0; }
+    .pf-head-meta { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+    .pf-price { color: var(--app-muted); font-size: .82rem; font-variant-numeric: tabular-nums; }
+    .modal-header, .modal-footer { border-color: var(--app-line); padding: 18px 24px; }
+    .modal-body { padding: 22px 24px; }
+    .modal-header h2 { color: var(--app-ink); font-size: 1.1rem; font-weight: 600; letter-spacing: -.02em; margin: 0; }
+    .modal-header p { color: var(--app-muted); font-size: .82rem; margin: 2px 0 0; }
 </style>
 @endpush
 
 @section('content')
-<div class="platform">
-    <div class="d-flex justify-content-between align-items-end gap-3 mb-4">
-        <div>
-            <div class="text-uppercase" style="color:#b98943;font-size:.76rem;font-weight:600;letter-spacing:.12em;">Plateforme</div>
-            <h1 class="mb-1" style="font-weight:600;">Plans d'abonnement</h1>
-            <p class="muted mb-0">Gestion des prix, limites et fonctionnalités disponibles pour les clients.</p>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('platform.organizations') }}" class="btn btn-outline-dark">Organisations</a>
-            <button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#createPlanModal">
-                <i class="bi bi-plus-lg me-2"></i> Créer un plan
+<div class="pf-page">
+    <x-app.page-header title="Plans d’abonnement" subtitle="Prix, limites et fonctionnalités proposés aux structures.">
+        <x-slot:actions>
+            <a href="{{ route('platform.organizations') }}" class="ui-btn ui-btn-ghost">Organisations</a>
+            <button type="button" class="ui-btn ui-btn-primary" data-bs-toggle="modal" data-bs-target="#createPlanModal">
+                <i class="bi bi-plus-lg"></i>Créer un plan
             </button>
-        </div>
-    </div>
+        </x-slot:actions>
+    </x-app.page-header>
 
-    <section class="panel">
-        <div class="table-responsive">
-            <table class="platform-table">
-                <thead>
-                    <tr>
-                        <th>Plan</th>
-                        <th>Prix</th>
-                        <th>Limites</th>
-                        <th>Fonctionnalités</th>
-                        <th>Statut</th>
-                        <th>Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @forelse($plans as $plan)
-                        <tr>
-                            <td>
-                                <form id="plan-update-{{ $plan->id }}" method="POST" action="{{ route('platform.plans.update', $plan) }}">
-                                    @csrf
-                                    @method('PUT')
-                                </form>
-                                <input form="plan-update-{{ $plan->id }}" class="form-control mb-2" name="name" value="{{ $plan->name }}" required>
-                                <input form="plan-update-{{ $plan->id }}" class="form-control mb-2" name="slug" value="{{ $plan->slug }}" required>
-                                <input form="plan-update-{{ $plan->id }}" class="form-control" name="tagline" value="{{ $plan->tagline }}" placeholder="Promesse">
-                            </td>
-                            <td style="min-width:180px;">
-                                <input form="plan-update-{{ $plan->id }}" type="number" class="form-control mb-2" name="monthly_price" value="{{ $plan->monthly_price }}" min="0" required>
-                                <input form="plan-update-{{ $plan->id }}" type="number" class="form-control mb-2" name="yearly_price" value="{{ $plan->yearly_price }}" min="0" required>
-                                <input form="plan-update-{{ $plan->id }}" class="form-control" name="currency" value="{{ $plan->currency }}" required>
-                            </td>
-                            <td style="min-width:180px;">
-                                <input form="plan-update-{{ $plan->id }}" type="number" class="form-control mb-2" name="events_limit" value="{{ $plan->events_limit }}" min="1" placeholder="Événements illimités">
-                                <input form="plan-update-{{ $plan->id }}" type="number" class="form-control mb-2" name="users_limit" value="{{ $plan->users_limit }}" min="1" placeholder="Utilisateurs illimités">
-                                <input form="plan-update-{{ $plan->id }}" type="number" class="form-control" name="invitations_limit" value="{{ $plan->invitations_limit }}" min="1" placeholder="Invitations illimitées">
-                            </td>
-                            <td style="min-width:280px;">
-                                <textarea form="plan-update-{{ $plan->id }}" class="form-control" name="features_text">{{ implode("\n", $plan->features ?? []) }}</textarea>
-                            </td>
-                            <td>
-                                <input form="plan-update-{{ $plan->id }}" type="number" class="form-control mb-2" name="sort_order" value="{{ $plan->sort_order }}" min="0">
-                                <input form="plan-update-{{ $plan->id }}" type="hidden" name="is_active" value="0">
-                                <div class="form-check mb-2">
-                                    <input form="plan-update-{{ $plan->id }}" class="form-check-input" type="checkbox" name="is_active" value="1" id="plan-active-{{ $plan->id }}" {{ $plan->is_active ? 'checked' : '' }}>
-                                    <label class="form-check-label" for="plan-active-{{ $plan->id }}">Actif</label>
+    <div class="pf-list">
+        @forelse($plans as $plan)
+            <section class="ui-card">
+                <form id="plan-update-{{ $plan->id }}" method="POST" action="{{ route('platform.plans.update', $plan) }}">
+                    @csrf
+                    @method('PUT')
+                </form>
+
+                <div class="ui-card-head has-border">
+                    <div>
+                        <div class="pf-head-meta">
+                            <h2>{{ $plan->name }}</h2>
+                            <span class="ui-pill dot {{ $plan->is_active ? 'success' : '' }}">{{ $plan->is_active ? 'Disponible' : 'Masqué' }}</span>
+                        </div>
+                        <p class="pf-price">{{ number_format($plan->monthly_price, 0, ',', ' ') }} {{ $plan->currency }} / mois · {{ number_format($plan->yearly_price, 0, ',', ' ') }} {{ $plan->currency }} / an</p>
+                    </div>
+                    <button form="plan-update-{{ $plan->id }}" class="ui-btn ui-btn-primary ui-btn-sm" type="submit" title="Enregistrer">
+                        <i class="bi bi-check-lg"></i>Enregistrer
+                    </button>
+                </div>
+
+                <div class="ui-card-body">
+                    <div class="pf-group">
+                        <p class="pf-group-title">Identité</p>
+                        <div class="row g-3">
+                            <div class="col-md-4">
+                                <label class="form-label" for="plan-name-{{ $plan->id }}">Nom</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-name-{{ $plan->id }}" class="form-control" name="name" value="{{ $plan->name }}" required>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label" for="plan-slug-{{ $plan->id }}">Slug</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-slug-{{ $plan->id }}" class="form-control" name="slug" value="{{ $plan->slug }}" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label" for="plan-tagline-{{ $plan->id }}">Promesse</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-tagline-{{ $plan->id }}" class="form-control" name="tagline" value="{{ $plan->tagline }}" placeholder="Promesse">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pf-group">
+                        <p class="pf-group-title">Tarifs et limites</p>
+                        <div class="row g-3">
+                            <div class="col-6 col-md-4 col-lg-2">
+                                <label class="form-label" for="plan-monthly-{{ $plan->id }}">Mensuel</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-monthly-{{ $plan->id }}" type="number" class="form-control" name="monthly_price" value="{{ $plan->monthly_price }}" min="0" required>
+                            </div>
+                            <div class="col-6 col-md-4 col-lg-2">
+                                <label class="form-label" for="plan-yearly-{{ $plan->id }}">Annuel</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-yearly-{{ $plan->id }}" type="number" class="form-control" name="yearly_price" value="{{ $plan->yearly_price }}" min="0" required>
+                            </div>
+                            <div class="col-6 col-md-4 col-lg-2">
+                                <label class="form-label" for="plan-currency-{{ $plan->id }}">Devise</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-currency-{{ $plan->id }}" class="form-control" name="currency" value="{{ $plan->currency }}" required>
+                            </div>
+                            <div class="col-6 col-md-4 col-lg-2">
+                                <label class="form-label" for="plan-events-{{ $plan->id }}">Événements</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-events-{{ $plan->id }}" type="number" class="form-control" name="events_limit" value="{{ $plan->events_limit }}" min="1" placeholder="Illimité">
+                            </div>
+                            <div class="col-6 col-md-4 col-lg-2">
+                                <label class="form-label" for="plan-users-{{ $plan->id }}">Utilisateurs</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-users-{{ $plan->id }}" type="number" class="form-control" name="users_limit" value="{{ $plan->users_limit }}" min="1" placeholder="Illimité">
+                            </div>
+                            <div class="col-6 col-md-4 col-lg-2">
+                                <label class="form-label" for="plan-invitations-{{ $plan->id }}">Invitations</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-invitations-{{ $plan->id }}" type="number" class="form-control" name="invitations_limit" value="{{ $plan->invitations_limit }}" min="1" placeholder="Illimité">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pf-group">
+                        <p class="pf-group-title">Fonctionnalités et options</p>
+                        <div class="row g-3">
+                            <div class="col-lg-8">
+                                <label class="form-label" for="plan-features-{{ $plan->id }}">Fonctionnalités <span class="text-muted fw-normal">(une par ligne)</span></label>
+                                <textarea form="plan-update-{{ $plan->id }}" id="plan-features-{{ $plan->id }}" class="form-control" name="features_text" rows="4">{{ implode("\n", $plan->features ?? []) }}</textarea>
+                            </div>
+                            <div class="col-lg-4">
+                                <label class="form-label" for="plan-sort-{{ $plan->id }}">Ordre d’affichage</label>
+                                <input form="plan-update-{{ $plan->id }}" id="plan-sort-{{ $plan->id }}" type="number" class="form-control mb-3" name="sort_order" value="{{ $plan->sort_order }}" min="0">
+                                <div class="pf-options">
+                                    <input form="plan-update-{{ $plan->id }}" type="hidden" name="is_active" value="0">
+                                    <div class="form-check form-switch">
+                                        <input form="plan-update-{{ $plan->id }}" class="form-check-input" type="checkbox" role="switch" name="is_active" value="1" id="plan-active-{{ $plan->id }}" {{ $plan->is_active ? 'checked' : '' }}>
+                                        <label class="form-check-label" for="plan-active-{{ $plan->id }}">Actif</label>
+                                    </div>
+                                    <input form="plan-update-{{ $plan->id }}" type="hidden" name="allows_custom_music" value="0">
+                                    <div class="form-check form-switch">
+                                        <input form="plan-update-{{ $plan->id }}" class="form-check-input" type="checkbox" role="switch" name="allows_custom_music" value="1" id="plan-music-{{ $plan->id }}" {{ $plan->allows_custom_music ? 'checked' : '' }}>
+                                        <label class="form-check-label" for="plan-music-{{ $plan->id }}">Musique perso.</label>
+                                    </div>
                                 </div>
-                                <input form="plan-update-{{ $plan->id }}" type="hidden" name="allows_custom_music" value="0">
-                                <div class="form-check mb-2">
-                                    <input form="plan-update-{{ $plan->id }}" class="form-check-input" type="checkbox" name="allows_custom_music" value="1" id="plan-music-{{ $plan->id }}" {{ $plan->allows_custom_music ? 'checked' : '' }}>
-                                    <label class="form-check-label" for="plan-music-{{ $plan->id }}">Musique perso.</label>
-                                </div>
-                                <span class="status-pill {{ $plan->is_active ? 'status-on' : 'status-off' }}">
-                                    {{ $plan->is_active ? 'Disponible' : 'Masqué' }}
-                                </span>
-                            </td>
-                            <td>
-                                <button form="plan-update-{{ $plan->id }}" class="btn btn-dark btn-icon" type="submit" title="Enregistrer">
-                                    <i class="bi bi-save"></i>
-                                </button>
-                            </td>
-                        </tr>
-                    @empty
-                        <tr>
-                            <td colspan="6" class="muted text-center py-4">Aucun plan configuré.</td>
-                        </tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
-    </section>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        @empty
+            <section class="ui-card">
+                <div class="ui-empty"><i class="bi bi-stack"></i><strong>Aucun plan configuré</strong>Créez votre première offre d’abonnement.</div>
+            </section>
+        @endforelse
+    </div>
 </div>
 
 <div class="modal fade" id="createPlanModal" tabindex="-1" aria-labelledby="createPlanModalLabel" aria-hidden="true">
@@ -114,8 +140,8 @@
         <div class="modal-content">
             <div class="modal-header">
                 <div>
-                    <div class="text-uppercase" style="color:#b98943;font-size:.72rem;font-weight:600;letter-spacing:.12em;">Nouvelle offre</div>
-                    <h2 class="modal-title h5" id="createPlanModalLabel" style="font-weight:600;">Créer un plan d'abonnement</h2>
+                    <h2 class="modal-title" id="createPlanModalLabel">Créer un plan d’abonnement</h2>
+                    <p>Nouvelle offre proposée aux structures.</p>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
             </div>
@@ -127,8 +153,8 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Annuler</button>
-                    <button class="btn btn-dark" type="submit"><i class="bi bi-plus-lg me-2"></i> Créer</button>
+                    <button type="button" class="ui-btn ui-btn-ghost" data-bs-dismiss="modal">Annuler</button>
+                    <button class="ui-btn ui-btn-primary" type="submit"><i class="bi bi-plus-lg"></i>Créer</button>
                 </div>
             </form>
         </div>

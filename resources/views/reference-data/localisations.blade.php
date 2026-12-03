@@ -4,305 +4,88 @@
 
 @push('styles')
 <style>
-    .ref-page {
-        --ink: #171713;
-        --text: #2c2a25;
-        --muted: #746f65;
-        --line: #dfd7cb;
-        --panel: #fffefa;
-        --panel-soft: #f8f4ec;
-        --gold: #b98943;
-        --green: #2e7b65;
-        --red: #a4514a;
-        --shadow: 0 18px 45px rgba(39, 33, 25, 0.08);
-        color: var(--text);
-        max-width: 1320px;
-        margin: 0 auto;
-    }
-
-    .ref-head {
-        margin-bottom: 18px;
-    }
-
-    .ref-kicker {
-        color: var(--gold);
-        font-size: 0.74rem;
-        font-weight: 600;
-        letter-spacing: 0.12em;
-        text-transform: uppercase;
-    }
-
-    .ref-title {
-        color: var(--ink);
-        font-size: clamp(1.7rem, 2.5vw, 2.45rem);
-        font-weight: 600;
-        line-height: 1.08;
-        margin: 6px 0 0;
-    }
-
-    .ref-copy {
-        color: var(--muted);
-        font-size: 0.95rem;
-        line-height: 1.6;
-        margin: 10px 0 0;
-        max-width: 760px;
-    }
-
-    .ref-grid {
-        display: grid;
-        gap: 18px;
-        grid-template-columns: minmax(300px, 0.45fr) minmax(0, 1fr);
-        align-items: start;
-    }
-
-    .ref-stack {
-        display: grid;
-        gap: 18px;
-    }
-
-    .ref-card {
-        background: var(--panel);
-        border: 1px solid rgba(223, 215, 203, 0.74);
-        border-radius: 18px;
-        box-shadow: 0 18px 42px rgba(39, 33, 25, 0.055);
-        overflow: hidden;
-    }
-
-    .ref-card-head {
-        border-bottom: 1px solid rgba(223, 215, 203, 0.62);
-        padding: 18px 20px;
-    }
-
-    .ref-card-head h2 {
-        color: var(--ink);
-        font-size: 1rem;
-        font-weight: 600;
-        margin: 0;
-    }
-
-    .ref-card-head p {
-        color: var(--muted);
-        font-size: 0.82rem;
-        margin: 4px 0 0;
-    }
-
-    .ref-form {
-        display: grid;
-        gap: 12px;
-        padding: 18px;
-    }
-
-    .ref-label {
-        color: var(--muted);
-        font-size: 0.76rem;
-        font-weight: 600;
-        letter-spacing: 0.07em;
-        text-transform: uppercase;
-    }
-
-    .ref-input,
-    .ref-select {
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        color: var(--ink);
-        min-height: 42px;
-        padding: 10px 12px;
-        width: 100%;
-    }
-
-    .ref-btn {
-        align-items: center;
-        border: 1px solid transparent;
-        border-radius: 999px;
-        display: inline-flex;
-        gap: 8px;
-        justify-content: center;
-        min-height: 42px;
-        padding: 0 16px;
-        text-decoration: none;
-    }
-
-    .ref-btn.primary {
-        background: var(--ink);
-        color: #fff;
-    }
-
-    .ref-list-row {
-        align-items: center;
-        border-bottom: 1px solid rgba(223, 215, 203, 0.72);
-        display: grid;
-        gap: 12px;
-        padding: 14px 18px;
-    }
-
-    .country-row {
-        grid-template-columns: 58px minmax(150px, 1fr) 96px 96px 104px 94px;
-    }
-
-    .city-row {
-        grid-template-columns: minmax(150px, 1fr) minmax(150px, 0.8fr) 104px 94px;
-    }
-
-    .ref-list-row:last-child {
-        border-bottom: 0;
-    }
-
-    .ref-list-head {
-        background: var(--panel-soft);
-        color: var(--muted);
-        font-size: 0.72rem;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-    }
-
-    .flag-preview {
-        align-items: center;
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 14px;
-        display: inline-flex;
-        font-size: 1.45rem;
-        height: 44px;
-        justify-content: center;
-        width: 44px;
-    }
-
-    .status-pill {
-        border-radius: 999px;
-        display: inline-flex;
-        font-size: 0.76rem;
-        justify-content: center;
-        min-height: 28px;
-        padding: 6px 10px;
-        width: fit-content;
-    }
-
-    .status-pill.active {
-        background: rgba(46, 123, 101, 0.12);
-        color: var(--green);
-    }
-
-    .status-pill.inactive {
-        background: rgba(164, 81, 74, 0.13);
-        color: var(--red);
-    }
-
-    .row-actions {
-        display: flex;
-        gap: 8px;
-        justify-content: flex-end;
-    }
-
-    .icon-btn {
-        align-items: center;
-        background: #fff;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        color: var(--ink);
-        display: inline-flex;
-        height: 36px;
-        justify-content: center;
-        width: 36px;
-    }
-
-    .icon-btn.danger {
-        color: var(--red);
-    }
-
-    .empty-state {
-        color: var(--muted);
-        padding: 34px 18px;
-        text-align: center;
-    }
-
+    .ref-page { margin: 0 auto; max-width: 1240px; }
+    .ref-grid { align-items: start; display: grid; gap: 20px; grid-template-columns: minmax(300px, .45fr) minmax(0, 1fr); }
+    .ref-stack { display: grid; gap: 20px; }
+    .ref-card { overflow: hidden; }
+    .ref-form { display: grid; gap: 16px; padding: 20px 24px 24px; }
+    .ref-form .ui-btn { justify-self: start; }
+    .ref-list-row { align-items: center; border-bottom: 1px solid var(--app-line); display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr) 118px 96px 80px; padding: 10px 24px; }
+    .ref-list-row:last-child { border-bottom: 0; }
+    .ref-list-head { color: var(--app-muted); font-size: .78rem; font-weight: 500; padding-bottom: 8px; padding-top: 14px; }
+    .ref-list-row .form-control, .ref-list-row .form-select { background-color: var(--app-fill); border-color: transparent; border-radius: 10px; font-size: .86rem; min-height: 36px; padding-bottom: 6px; padding-top: 6px; }
+    .ref-list-row .form-control:focus, .ref-list-row .form-select:focus { background-color: #fff; border-color: var(--app-gold); }
+    .ref-count { color: var(--app-muted); font-size: .88rem; font-variant-numeric: tabular-nums; }
+    .ref-sub { color: var(--app-muted); display: block; font-size: .74rem; margin: 4px 0 0 2px; }
+    .ref-toggle { cursor: pointer; margin: 0; }
+    .ref-toggle input { accent-color: currentColor; margin: 0; }
+    .country-row { grid-template-columns: 64px minmax(140px, 1fr) 92px 92px 118px 80px; }
+    .city-row { grid-template-columns: minmax(140px, 1fr) minmax(140px, .8fr) 118px 80px; }
     @media (max-width: 1100px) {
-        .ref-grid {
-            grid-template-columns: 1fr;
-        }
-
-        .country-row,
-        .city-row,
-        .ref-list-head {
-            grid-template-columns: 1fr;
-        }
-
-        .ref-list-head {
-            display: none;
-        }
-
-        .row-actions {
-            justify-content: flex-start;
-        }
+        .ref-grid, .ref-list-row, .country-row, .city-row { grid-template-columns: 1fr; }
+        .ref-list-head { display: none; }
+        .ref-list-row { padding: 14px 20px; }
+        .ref-list-row .ui-actions { justify-content: flex-start; }
     }
 </style>
 @endpush
 
 @section('content')
 <div class="ref-page">
-    <div class="ref-head">
-        <div class="ref-kicker">Référentiels</div>
-        <h1 class="ref-title">Pays & villes</h1>
-        <p class="ref-copy">Gérez les pays proposés dans les événements, avec indicatif téléphonique, devise, drapeau et villes associées.</p>
-    </div>
+    <x-app.page-header title="Pays & villes" subtitle="Pays proposés dans les événements, avec indicatif téléphonique, devise, drapeau et villes associées." />
 
     <div class="ref-grid">
         <div class="ref-stack">
-            <section class="ref-card">
-                <div class="ref-card-head">
-                    <h2>Nouveau pays</h2>
-                    <p>Ajoutez un pays utilisable dans les formulaires événement.</p>
+            <section class="ui-card ref-card">
+                <div class="ui-card-head has-border"><div><h2>Nouveau pays</h2><p>Ajoutez un pays utilisable dans les formulaires événement.</p></div>
                 </div>
                 <form action="{{ route('countries.store') }}" method="POST" class="ref-form">
                     @csrf
                     <div>
-                        <label for="country-nom" class="ref-label">Pays</label>
-                        <input id="country-nom" name="nom" class="ref-input @error('nom') is-invalid @enderror" value="{{ old('nom') }}" maxlength="120" placeholder="Ex: Côte d'Ivoire" required>
+                        <label for="country-nom" class="form-label">Pays</label>
+                        <input id="country-nom" name="nom" class="form-control @error('nom') is-invalid @enderror" value="{{ old('nom') }}" maxlength="120" placeholder="Ex: Côte d'Ivoire" required>
                         @error('nom')
                             <div class="invalid-feedback d-block">{{ $message }}</div>
                         @enderror
                     </div>
                     <div class="row g-2">
                         <div class="col-md-4">
-                            <label for="indicatif" class="ref-label">Indicatif</label>
-                            <input id="indicatif" name="indicatif" class="ref-input @error('indicatif') is-invalid @enderror" value="{{ old('indicatif') }}" maxlength="12" placeholder="+225">
+                            <label for="indicatif" class="form-label">Indicatif</label>
+                            <input id="indicatif" name="indicatif" class="form-control @error('indicatif') is-invalid @enderror" value="{{ old('indicatif') }}" maxlength="12" placeholder="+225">
                             @error('indicatif')
                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
                         </div>
                         <div class="col-md-4">
-                            <label for="currency" class="ref-label">Currency</label>
-                            <input id="currency" name="currency" class="ref-input @error('currency') is-invalid @enderror" value="{{ old('currency') }}" maxlength="12" placeholder="XOF">
+                            <label for="currency" class="form-label">Currency</label>
+                            <input id="currency" name="currency" class="form-control @error('currency') is-invalid @enderror" value="{{ old('currency') }}" maxlength="12" placeholder="XOF">
                             @error('currency')
                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
                         </div>
                         <div class="col-md-4">
-                            <label for="flag" class="ref-label">Flag</label>
-                            <input id="flag" name="flag" class="ref-input @error('flag') is-invalid @enderror" value="{{ old('flag') }}" maxlength="16" placeholder="CI">
+                            <label for="flag" class="form-label">Flag</label>
+                            <input id="flag" name="flag" class="form-control @error('flag') is-invalid @enderror" value="{{ old('flag') }}" maxlength="16" placeholder="CI">
                             @error('flag')
                                 <div class="invalid-feedback d-block">{{ $message }}</div>
                             @enderror
                         </div>
                     </div>
-                    <button type="submit" class="ref-btn primary">
-                        <i class="bi bi-plus-circle"></i>
+                    <button type="submit" class="ui-btn ui-btn-primary">
+                        <i class="bi bi-plus-lg"></i>
                         Créer le pays
                     </button>
                 </form>
             </section>
 
-            <section class="ref-card">
-                <div class="ref-card-head">
-                    <h2>Nouvelle ville</h2>
-                    <p>Associez une ville à un pays existant.</p>
+            <section class="ui-card ref-card">
+                <div class="ui-card-head has-border"><div><h2>Nouvelle ville</h2><p>Associez une ville à un pays existant.</p></div>
                 </div>
                 <form action="{{ route('cities.store') }}" method="POST" class="ref-form">
                     @csrf
                     <div>
-                        <label for="city-country" class="ref-label">Pays</label>
-                        <select id="city-country" name="country_id" class="ref-select @error('country_id') is-invalid @enderror" required>
+                        <label for="city-country" class="form-label">Pays</label>
+                        <select id="city-country" name="country_id" class="form-select @error('country_id') is-invalid @enderror" required>
                             <option value="">Sélectionner</option>
                             @foreach($countries as $country)
                                 <option value="{{ $country->id }}" {{ old('country_id') == $country->id ? 'selected' : '' }}>
@@ -315,11 +98,11 @@
                         @enderror
                     </div>
                     <div>
-                        <label for="city-nom" class="ref-label">Ville</label>
-                        <input id="city-nom" name="nom" class="ref-input @error('nom') is-invalid @enderror" value="{{ old('nom') }}" maxlength="120" placeholder="Ex: Abidjan" required>
+                        <label for="city-nom" class="form-label">Ville</label>
+                        <input id="city-nom" name="nom" class="form-control @error('nom') is-invalid @enderror" value="{{ old('nom') }}" maxlength="120" placeholder="Ex: Abidjan" required>
                     </div>
-                    <button type="submit" class="ref-btn primary">
-                        <i class="bi bi-plus-circle"></i>
+                    <button type="submit" class="ui-btn ui-btn-primary">
+                        <i class="bi bi-plus-lg"></i>
                         Créer la ville
                     </button>
                 </form>
@@ -327,10 +110,8 @@
         </div>
 
         <div class="ref-stack">
-            <section class="ref-card">
-                <div class="ref-card-head">
-                    <h2>Pays enregistrés</h2>
-                    <p>{{ $countries->count() }} pays, {{ $cities->count() }} ville(s) associée(s).</p>
+            <section class="ui-card ref-card">
+                <div class="ui-card-head has-border"><div><h2>Pays enregistrés</h2><p>{{ $countries->count() }} pays, {{ $cities->count() }} ville(s) associée(s).</p></div>
                 </div>
 
                 <div class="ref-list-row ref-list-head country-row">
@@ -349,46 +130,44 @@
                     </form>
                     <div class="ref-list-row country-row">
                         <div>
-                            <input form="update-country-{{ $country->id }}" name="flag" class="ref-input" value="{{ old('flag', $country->flag) }}" maxlength="16" aria-label="Drapeau">
+                            <input form="update-country-{{ $country->id }}" name="flag" class="form-control" value="{{ old('flag', $country->flag) }}" maxlength="16" aria-label="Drapeau">
                         </div>
                         <div>
-                            <input form="update-country-{{ $country->id }}" name="nom" class="ref-input" value="{{ old('nom', $country->nom) }}" maxlength="120" required>
-                            <small class="text-muted">{{ $country->cities_count }} ville(s)</small>
+                            <input form="update-country-{{ $country->id }}" name="nom" class="form-control" value="{{ old('nom', $country->nom) }}" maxlength="120" required>
+                            <small class="ref-sub">{{ $country->cities_count }} ville(s)</small>
                         </div>
                         <div>
-                            <input form="update-country-{{ $country->id }}" name="indicatif" class="ref-input" value="{{ old('indicatif', $country->indicatif) }}" maxlength="12">
+                            <input form="update-country-{{ $country->id }}" name="indicatif" class="form-control" value="{{ old('indicatif', $country->indicatif) }}" maxlength="12">
                         </div>
                         <div>
-                            <input form="update-country-{{ $country->id }}" name="currency" class="ref-input" value="{{ old('currency', $country->currency) }}" maxlength="12">
+                            <input form="update-country-{{ $country->id }}" name="currency" class="form-control" value="{{ old('currency', $country->currency) }}" maxlength="12">
                         </div>
                         <div>
-                            <label class="status-pill {{ $country->statut ? 'active' : 'inactive' }}">
-                                <input form="update-country-{{ $country->id }}" type="checkbox" name="statut" value="1" class="me-2" {{ $country->statut ? 'checked' : '' }}>
+                            <label class="ui-pill ref-toggle {{ $country->statut ? 'success' : '' }}">
+                                <input form="update-country-{{ $country->id }}" type="checkbox" name="statut" value="1" {{ $country->statut ? 'checked' : '' }}>
                                 {{ $country->statut ? 'Actif' : 'Inactif' }}
                             </label>
                         </div>
-                        <div class="row-actions">
-                            <button form="update-country-{{ $country->id }}" type="submit" class="icon-btn" title="Enregistrer">
+                        <div class="ui-actions">
+                            <button form="update-country-{{ $country->id }}" type="submit" class="ui-icon-btn" title="Enregistrer" aria-label="Enregistrer">
                                 <i class="bi bi-check2"></i>
                             </button>
                             <form action="{{ route('countries.destroy', $country) }}" method="POST" data-confirm-title="Supprimer ce pays ?" data-confirm="Cette action est définitive.">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="icon-btn danger" title="Supprimer" {{ $country->cities_count > 0 ? 'disabled' : '' }}>
+                                <button type="submit" class="ui-icon-btn danger" title="Supprimer" aria-label="Supprimer" {{ $country->cities_count > 0 ? 'disabled' : '' }}>
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </form>
                         </div>
                     </div>
                 @empty
-                    <div class="empty-state">Aucun pays enregistré.</div>
+                    <div class="ui-empty">Aucun pays enregistré.</div>
                 @endforelse
             </section>
 
-            <section class="ref-card">
-                <div class="ref-card-head">
-                    <h2>Villes enregistrées</h2>
-                    <p>Les villes actives sont proposées dans le formulaire de création d'événement.</p>
+            <section class="ui-card ref-card">
+                <div class="ui-card-head has-border"><div><h2>Villes enregistrées</h2><p>Les villes actives sont proposées dans le formulaire de création d'événement.</p></div>
                 </div>
 
                 <div class="ref-list-row ref-list-head city-row">
@@ -405,10 +184,10 @@
                     </form>
                     <div class="ref-list-row city-row">
                         <div>
-                            <input form="update-city-{{ $city->id }}" name="nom" class="ref-input" value="{{ old('nom', $city->nom) }}" maxlength="120" required>
+                            <input form="update-city-{{ $city->id }}" name="nom" class="form-control" value="{{ old('nom', $city->nom) }}" maxlength="120" required>
                         </div>
                         <div>
-                            <select form="update-city-{{ $city->id }}" name="country_id" class="ref-select" required>
+                            <select form="update-city-{{ $city->id }}" name="country_id" class="form-select" required>
                                 @foreach($countries as $country)
                                     <option value="{{ $country->id }}" {{ $city->country_id === $country->id ? 'selected' : '' }}>
                                         {{ $country->flag ? $country->flag . ' ' : '' }}{{ $country->nom }}
@@ -417,26 +196,26 @@
                             </select>
                         </div>
                         <div>
-                            <label class="status-pill {{ $city->statut ? 'active' : 'inactive' }}">
-                                <input form="update-city-{{ $city->id }}" type="checkbox" name="statut" value="1" class="me-2" {{ $city->statut ? 'checked' : '' }}>
+                            <label class="ui-pill ref-toggle {{ $city->statut ? 'success' : '' }}">
+                                <input form="update-city-{{ $city->id }}" type="checkbox" name="statut" value="1" {{ $city->statut ? 'checked' : '' }}>
                                 {{ $city->statut ? 'Actif' : 'Inactif' }}
                             </label>
                         </div>
-                        <div class="row-actions">
-                            <button form="update-city-{{ $city->id }}" type="submit" class="icon-btn" title="Enregistrer">
+                        <div class="ui-actions">
+                            <button form="update-city-{{ $city->id }}" type="submit" class="ui-icon-btn" title="Enregistrer" aria-label="Enregistrer">
                                 <i class="bi bi-check2"></i>
                             </button>
                             <form action="{{ route('cities.destroy', $city) }}" method="POST" data-confirm-title="Supprimer cette ville ?" data-confirm="Cette action est définitive.">
                                 @csrf
                                 @method('DELETE')
-                                <button type="submit" class="icon-btn danger" title="Supprimer">
+                                <button type="submit" class="ui-icon-btn danger" title="Supprimer" aria-label="Supprimer">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </form>
                         </div>
                     </div>
                 @empty
-                    <div class="empty-state">Aucune ville enregistrée.</div>
+                    <div class="ui-empty">Aucune ville enregistrée.</div>
                 @endforelse
             </section>
         </div>

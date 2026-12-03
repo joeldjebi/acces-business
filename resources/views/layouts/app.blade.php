@@ -412,7 +412,7 @@
                     $navItem('platform.invitation-experience.edit', 'bi-envelope-open-heart', 'Expérience d’invitation', 'platform.invitation-experience.*'),
                 ],
                 'Paramètres' => [
-                    $navItem('platform.mail-settings.edit', 'bi-envelope-at', 'Envoi des emails', 'platform.mail-settings.*'),
+                    $navItem('platform.mail-settings.edit', 'bi-send', 'Emails et SMS', 'platform.mail-settings.*'),
                 ],
             ]
             : array_filter([

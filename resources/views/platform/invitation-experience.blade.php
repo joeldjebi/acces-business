@@ -13,8 +13,8 @@
 <style>
     .pa-exp { margin: 0 auto; max-width: 1180px; }
     .pa-exp *, .pa-exp *::before, .pa-exp *::after { min-width: 0; }
-    .tpl-list { display: grid; gap: 14px; }
-    .tpl-row { align-items: start; display: grid; gap: 18px; grid-template-columns: 150px minmax(0, 1fr) auto; padding: 16px 18px; }
+    .tpl-list { display: grid; }
+    .tpl-row { align-items: start; display: grid; gap: 18px; grid-template-columns: 132px minmax(0, 1fr) auto; padding: 18px 24px; }
     .tpl-row + .tpl-row { border-top: 1px solid var(--app-line); }
     .tpl-thumb { align-items: center; border-radius: 12px; display: flex; height: 100px; justify-content: center; overflow: hidden; }
     .tpl-thumb--classic { background: #f4efe6; }
@@ -31,7 +31,7 @@
     .tpl-side { align-items: flex-end; display: flex; flex-direction: column; gap: 10px; }
     .default-pick { align-items: center; display: inline-flex; font-size: .8rem; gap: 6px; white-space: nowrap; }
     .music-now { align-items: center; background: var(--app-soft); border-radius: 14px; display: flex; gap: 14px; padding: 14px 16px; }
-    .music-now > i { align-items: center; background: #171713; border-radius: 12px; color: #d8b978; display: flex; flex: 0 0 44px; font-size: 1.2rem; height: 44px; justify-content: center; }
+    .music-now > i { align-items: center; background: var(--app-gold-soft); border-radius: 12px; color: var(--app-gold); display: flex; flex: 0 0 44px; font-size: 1.2rem; height: 44px; justify-content: center; }
     .music-now strong { color: var(--app-ink); display: block; font-size: .9rem; }
     .music-now small { color: var(--app-muted); font-size: .78rem; }
     .music-now audio { height: 32px; margin-top: 6px; width: 100%; }
@@ -44,7 +44,7 @@
 
 @section('content')
 <div class="pa-exp">
-    <x-app.page-header kicker="Contenu" title="Expérience d’invitation" subtitle="Les animations d’ouverture et la musique proposées aux structures pour accueillir leurs invités." />
+    <x-app.page-header title="Expérience d’invitation" subtitle="Les animations d’ouverture et la musique proposées aux structures pour accueillir leurs invités." />
 
     <form method="POST" action="{{ route('platform.invitation-experience.update') }}" enctype="multipart/form-data" novalidate>
         @csrf
@@ -55,7 +55,7 @@
                     <div><h2>Animations proposées</h2><p>Les structures choisissent parmi les animations actives.</p></div>
                     <div class="form-check form-switch m-0 d-flex align-items-center gap-2">
                         <input class="form-check-input" type="checkbox" role="switch" name="enabled" value="1" id="exp-enabled" @checked(old('enabled', $settings['enabled']))>
-                        <label class="form-check-label small fw-semibold" for="exp-enabled">Fonctionnalité active</label>
+                        <label class="form-check-label small" for="exp-enabled">Fonctionnalité active</label>
                     </div>
                 </div>
                 <div class="tpl-list">
@@ -113,7 +113,7 @@
                     @if($settings['music'])
                         <label class="form-check small mt-3"><input class="form-check-input" type="checkbox" name="remove_music" value="1"> Revenir à la mélodie générée</label>
                     @endif
-                    <div class="upsell-note mt-3 small text-muted"><i class="bi bi-gem me-1"></i>La musique personnalisée des structures dépend de l’option « Musique perso. » de chaque <a href="{{ route('platform.plans') }}">plan</a> et d’un abonnement payé en cours.</div>
+                    <div class="upsell-note mt-4 pt-3 small text-muted" style="border-top: 1px solid var(--app-line)"><i class="bi bi-gem me-1"></i>La musique personnalisée des structures dépend de l’option « Musique perso. » de chaque <a href="{{ route('platform.plans') }}">plan</a> et d’un abonnement payé en cours.</div>
                 </div>
             </section>
         </div>
@@ -133,7 +133,7 @@
                         </div>
                     @endforeach
                 </div>
-                <div class="d-flex justify-content-between align-items-center px-3 py-2 border-top">
+                <div class="d-flex justify-content-between align-items-center gap-2 px-4 py-3" style="border-top: 1px solid var(--app-line)">
                     <small class="text-muted">Aperçu aux couleurs par défaut.</small>
                     <div class="d-flex gap-2"><button type="button" class="ui-btn ui-btn-soft ui-btn-sm" data-preview-replay><i class="bi bi-arrow-counterclockwise"></i>Rejouer</button><button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-bs-dismiss="modal">Fermer</button></div>
                 </div>

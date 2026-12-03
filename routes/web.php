@@ -83,6 +83,8 @@ Route::middleware(['auth', 'role:platform_admin'])->prefix('platform')->name('pl
     Route::get('/emails', [PlatformMailSettingsController::class, 'edit'])->name('mail-settings.edit');
     Route::put('/emails', [PlatformMailSettingsController::class, 'update'])->name('mail-settings.update');
     Route::post('/emails/test', [PlatformMailSettingsController::class, 'test'])->name('mail-settings.test')->middleware('throttle:6,1');
+    Route::put('/emails/sms', [PlatformMailSettingsController::class, 'updateSms'])->name('mail-settings.sms.update');
+    Route::post('/emails/sms/test', [PlatformMailSettingsController::class, 'testSms'])->name('mail-settings.sms.test')->middleware('throttle:6,1');
     Route::get('/organizations', [PlatformAdminController::class, 'organizations'])->name('organizations');
     Route::post('/organizations', [PlatformAdminController::class, 'storeOrganization'])->name('organizations.store');
     Route::delete('/organizations/purge', [PlatformAdminController::class, 'purgeOrganizations'])->name('organizations.purge');

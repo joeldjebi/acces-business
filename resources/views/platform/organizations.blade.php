@@ -2,70 +2,43 @@
 
 @section('title', 'Organisations')
 
+@php
+    $statusPills = ['active' => ['success', 'Active'], 'trialing' => ['info', 'Essai'], 'suspended' => ['warning', 'Suspendue'], 'cancelled' => ['danger', 'Résiliée']];
+@endphp
+
 @push('styles')
 <style>
-    .platform { --ink:#171713; --muted:#746f65; --line:#dfd7cb; --panel:#fffefa; max-width:1320px; margin:0 auto; color:#2c2a25; }
-    .panel { background:var(--panel); border:1px solid var(--line); border-radius:18px; box-shadow:0 18px 42px rgba(39,33,25,.055); padding:20px; }
-    .muted { color:var(--muted); }
-    .form-control,.form-select { border:1px solid var(--line); border-radius:10px; min-height:42px; }
-    .btn-dark { background:#171713; border:0; border-radius:10px; }
-    .btn-danger-soft { background:rgba(164,81,74,.1); border:1px solid rgba(164,81,74,.28); border-radius:10px; color:#a4514a; }
-    .btn-danger-soft:hover { background:#a4514a; color:#fff; }
-    .platform-table { border-collapse:separate; border-spacing:0; width:100%; }
-    .platform-table th { color:var(--muted); font-size:.72rem; font-weight:600; letter-spacing:.08em; padding:0 12px 12px; text-transform:uppercase; white-space:nowrap; }
-    .platform-table td { border-top:1px solid var(--line); padding:14px 12px; vertical-align:middle; }
-    .org-title { color:var(--ink); font-weight:600; }
-    .status-pill { border-radius:999px; display:inline-flex; font-size:.78rem; font-weight:600; padding:6px 10px; white-space:nowrap; }
-    .status-active,.status-trialing { background:rgba(46,123,101,.12); color:#2e7b65; }
-    .status-suspended,.status-cancelled { background:rgba(164,81,74,.13); color:#a4514a; }
-    .modal-content { border:0; border-radius:18px; }
-    .modal-header { border-bottom:1px solid var(--line); }
+    .platform { margin: 0 auto; max-width: 1180px; }
+    .platform-filters { border-bottom: 1px solid var(--app-line); padding: 16px 24px; }
 </style>
 @endpush
 
 @section('content')
 <div class="platform">
-    <div class="d-flex justify-content-between align-items-end gap-3 mb-4">
-        <div>
-            <div class="text-uppercase" style="color:#b98943;font-size:.76rem;font-weight:600;letter-spacing:.12em;">Plateforme</div>
-            <h1 class="mb-1" style="font-weight:600;">Organisations</h1>
-            <p class="muted mb-0">Liste synthétique des clients. Ouvrez les détails pour les événements, utilisateurs, facturation et référentiels.</p>
-        </div>
-        <div class="d-flex gap-2">
-            <a href="{{ route('platform.dashboard') }}" class="btn btn-outline-dark">Dashboard</a>
-            <button type="button" class="btn btn-danger-soft" data-bs-toggle="modal" data-bs-target="#purgeOrganizationsModal">
-                <i class="bi bi-trash3 me-2"></i> Vider
-            </button>
-            <button type="button" class="btn btn-dark" data-bs-toggle="modal" data-bs-target="#createOrganizationModal">
-                <i class="bi bi-plus-lg me-2"></i> Créer un client
-            </button>
-        </div>
-    </div>
+    <x-app.page-header title="Organisations" subtitle="Tous les clients de la plateforme. Ouvrez une fiche pour ses événements, utilisateurs et sa facturation.">
+        <x-slot:actions>
+            <button type="button" class="ui-btn ui-btn-danger" data-bs-toggle="modal" data-bs-target="#purgeOrganizationsModal"><i class="bi bi-trash3"></i>Vider</button>
+            <button type="button" class="ui-btn ui-btn-primary" data-bs-toggle="modal" data-bs-target="#createOrganizationModal"><i class="bi bi-plus-lg"></i>Nouveau client</button>
+        </x-slot:actions>
+    </x-app.page-header>
 
-    <section class="panel mb-3">
-        <form class="row g-3 align-items-end">
-            <div class="col-lg-7">
-                <label class="form-label">Recherche</label>
-                <input class="form-control" name="search" value="{{ request('search') }}" placeholder="Nom, slug ou domaine">
+    <section class="ui-card" style="overflow: hidden">
+        <form class="ui-toolbar platform-filters">
+            <div class="ui-search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" name="search" value="{{ request('search') }}" placeholder="Nom, slug ou domaine" aria-label="Recherche">
             </div>
-            <div class="col-lg-3">
-                <label class="form-label">Statut</label>
-                <select class="form-select" name="status">
-                    <option value="">Tous les statuts</option>
-                    @foreach(['active', 'trialing', 'suspended', 'cancelled'] as $status)
-                        <option value="{{ $status }}" {{ request('status') === $status ? 'selected' : '' }}>{{ ucfirst($status) }}</option>
-                    @endforeach
-                </select>
-            </div>
-            <div class="col-lg-2">
-                <button class="btn btn-dark w-100" type="submit"><i class="bi bi-search me-2"></i> Filtrer</button>
-            </div>
+            <select class="form-select" name="status" aria-label="Statut">
+                <option value="">Tous les statuts</option>
+                @foreach(['active', 'trialing', 'suspended', 'cancelled'] as $status)
+                    <option value="{{ $status }}" {{ request('status') === $status ? 'selected' : '' }}>{{ $statusPills[$status][1] }}</option>
+                @endforeach
+            </select>
+            <button class="ui-btn ui-btn-ghost ui-btn-sm" type="submit">Filtrer</button>
         </form>
-    </section>
 
-    <section class="panel">
         <div class="table-responsive">
-            <table class="platform-table">
+            <table class="ui-table">
                 <thead>
                     <tr>
                         <th>Organisation</th>
@@ -74,70 +47,62 @@
                         <th>Utilisateurs</th>
                         <th>Événements</th>
                         <th>Création</th>
-                        <th>Action</th>
+                        <th class="text-end"><span class="visually-hidden">Action</span></th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($organizations as $organization)
+                        @php [$tone, $label] = $statusPills[$organization->status] ?? ['', ucfirst($organization->status)]; @endphp
                         <tr>
                             <td>
-                                <div class="org-title">{{ $organization->name }}</div>
-                                <div class="muted">{{ $organization->slug }}</div>
-                                @if($organization->domain)
-                                    <div class="muted">{{ $organization->domain }}</div>
-                                @endif
+                                <div class="ui-person">
+                                    <span class="ui-avatar">{{ strtoupper(mb_substr($organization->name, 0, 1)) }}</span>
+                                    <div><strong>{{ $organization->name }}</strong><small>{{ $organization->slug }}{{ $organization->domain ? ' · ' . $organization->domain : '' }}</small></div>
+                                </div>
                             </td>
                             <td>{{ ucfirst($organization->plan) }}</td>
-                            <td><span class="status-pill status-{{ $organization->status }}">{{ ucfirst($organization->status) }}</span></td>
+                            <td><span class="ui-pill dot {{ $tone }}">{{ $label }}</span></td>
                             <td>{{ $organization->users_count }}</td>
                             <td>{{ $organization->events_count }}</td>
-                            <td>{{ optional($organization->created_at)->format('d/m/Y') }}</td>
-                            <td>
-                                <a href="{{ route('platform.organizations.show', $organization) }}" class="btn btn-dark btn-sm">
-                                    <i class="bi bi-layout-text-window-reverse me-1"></i> Détails
-                                </a>
+                            <td class="text-nowrap" style="color: var(--app-muted)">{{ optional($organization->created_at)->format('d/m/Y') }}</td>
+                            <td class="text-end">
+                                <a href="{{ route('platform.organizations.show', $organization) }}" class="ui-btn ui-btn-soft ui-btn-sm">Détails<i class="bi bi-chevron-right"></i></a>
                             </td>
                         </tr>
                     @empty
-                        <tr>
-                            <td colspan="7" class="muted text-center py-4">Aucune organisation trouvée.</td>
-                        </tr>
+                        <tr><td colspan="7"><div class="ui-empty"><i class="bi bi-buildings"></i><strong>Aucune organisation</strong>Modifiez la recherche ou créez un nouveau client.</div></td></tr>
                     @endforelse
                 </tbody>
             </table>
         </div>
 
-        <div class="mt-3">
-            {{ $organizations->links() }}
-        </div>
+        @if($organizations->hasPages())
+            <div class="ui-pager" style="border-top: 1px solid var(--app-line)">{{ $organizations->links() }}</div>
+        @endif
     </section>
 </div>
 
 <div class="modal fade" id="purgeOrganizationsModal" tabindex="-1" aria-labelledby="purgeOrganizationsModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header">
-                <div>
-                    <div class="text-uppercase" style="color:#a4514a;font-size:.72rem;font-weight:600;letter-spacing:.12em;">Action définitive</div>
-                    <h2 class="modal-title h5" id="purgeOrganizationsModalLabel" style="font-weight:600;">Vider les organisations</h2>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
-            </div>
             <form method="POST" action="{{ route('platform.organizations.purge') }}">
                 @csrf
                 @method('DELETE')
-                <div class="modal-body">
-                    <p class="muted">
-                        Cette action supprime toutes les organisations clientes et leurs données liées:
-                        événements, invitations, inscriptions, OTP, catégories, devises, pays, villes, utilisateurs, factures et branding.
-                    </p>
-                    <p class="mb-3" style="color:#a4514a;font-weight:600;">Les comptes super-admin plateforme ne seront pas supprimés.</p>
-                    <label class="form-label">Tapez VIDER pour confirmer</label>
-                    <input class="form-control" name="confirmation" autocomplete="off" required placeholder="VIDER">
+                <div class="ui-card-head has-border">
+                    <div><h2 id="purgeOrganizationsModalLabel">Vider les organisations</h2><p>Action définitive</p></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Annuler</button>
-                    <button class="btn btn-danger" type="submit"><i class="bi bi-trash3 me-2"></i> Supprimer définitivement</button>
+                <div class="ui-card-body">
+                    <p style="color: var(--app-muted); font-size: .9rem">
+                        Toutes les organisations clientes et leurs données liées seront supprimées : événements, invitations, inscriptions, OTP, catégories, devises, pays, villes, utilisateurs, factures et branding.
+                    </p>
+                    <p style="color: var(--app-red); font-size: .9rem; font-weight: 500">Les comptes super-admin plateforme ne seront pas supprimés.</p>
+                    <label class="form-label" for="purge_confirmation">Tapez VIDER pour confirmer</label>
+                    <input class="form-control" id="purge_confirmation" name="confirmation" autocomplete="off" required placeholder="VIDER">
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <button type="button" class="ui-btn ui-btn-ghost" data-bs-dismiss="modal">Annuler</button>
+                        <button class="ui-btn ui-btn-danger" type="submit"><i class="bi bi-trash3"></i>Supprimer définitivement</button>
+                    </div>
                 </div>
             </form>
         </div>
@@ -147,42 +112,39 @@
 <div class="modal fade" id="createOrganizationModal" tabindex="-1" aria-labelledby="createOrganizationModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-centered">
         <div class="modal-content">
-            <div class="modal-header">
-                <div>
-                    <div class="text-uppercase" style="color:#b98943;font-size:.72rem;font-weight:600;letter-spacing:.12em;">Nouveau client</div>
-                    <h2 class="modal-title h5" id="createOrganizationModalLabel" style="font-weight:600;">Créer une organisation</h2>
-                </div>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
-            </div>
             <form method="POST" action="{{ route('platform.organizations.store') }}">
                 @csrf
-                <div class="modal-body">
+                <div class="ui-card-head has-border">
+                    <div><h2 id="createOrganizationModalLabel">Nouveau client</h2><p>Organisation, entreprise ou agence.</p></div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+                </div>
+                <div class="ui-card-body">
                     <div class="row g-3">
                         <div class="col-lg-6">
-                            <label class="form-label">Organisation / entreprise / agence</label>
-                            <input class="form-control" name="name" value="{{ old('name') }}" required placeholder="Nom du client">
+                            <label class="form-label" for="org_name">Nom</label>
+                            <input class="form-control" id="org_name" name="name" value="{{ old('name') }}" required placeholder="Nom du client">
                         </div>
                         <div class="col-lg-6">
-                            <label class="form-label">Slug</label>
-                            <input class="form-control" name="slug" value="{{ old('slug') }}" placeholder="auto si vide">
+                            <label class="form-label" for="org_slug">Slug</label>
+                            <input class="form-control" id="org_slug" name="slug" value="{{ old('slug') }}" placeholder="Automatique si vide">
                         </div>
                         <div class="col-lg-6">
-                            <label class="form-label">Plan</label>
-                            <select class="form-select" name="plan">
+                            <label class="form-label" for="org_plan">Plan</label>
+                            <select class="form-select" id="org_plan" name="plan">
                                 @foreach($plans as $key => $plan)
                                     <option value="{{ $key }}">{{ $plan['name'] }}</option>
                                 @endforeach
                             </select>
                         </div>
                         <div class="col-lg-6">
-                            <label class="form-label">Domaine</label>
-                            <input class="form-control" name="domain" value="{{ old('domain') }}" placeholder="optionnel">
+                            <label class="form-label" for="org_domain">Domaine <span class="fw-normal" style="color: var(--app-muted)">(facultatif)</span></label>
+                            <input class="form-control" id="org_domain" name="domain" value="{{ old('domain') }}">
                         </div>
                     </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-outline-dark" data-bs-dismiss="modal">Annuler</button>
-                    <button class="btn btn-dark" type="submit"><i class="bi bi-plus-lg me-2"></i> Créer</button>
+                    <div class="d-flex justify-content-end gap-2 mt-4">
+                        <button type="button" class="ui-btn ui-btn-ghost" data-bs-dismiss="modal">Annuler</button>
+                        <button class="ui-btn ui-btn-primary" type="submit"><i class="bi bi-plus-lg"></i>Créer</button>
+                    </div>
                 </div>
             </form>
         </div>
