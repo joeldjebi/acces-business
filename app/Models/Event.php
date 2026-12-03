@@ -66,6 +66,7 @@ class Event extends Model
         'latitude' => 'decimal:8',
         'longitude' => 'decimal:8',
         'capacite_maximale' => 'integer',
+        'allow_onsite_registration' => 'boolean',
         'vues' => 'integer',
         'social_links' => 'array',
         'invitation_experience' => 'array',

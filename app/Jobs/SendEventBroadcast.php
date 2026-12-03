@@ -48,6 +48,17 @@ class SendEventBroadcast implements ShouldQueue
             ->each(function (EventRegistration $registration) use ($broadcast, $mailjet, $sms, $fileUrl, $attachmentPath, &$sent, &$failed, &$errors) {
                 $name = $registration->nom_complet ?: $registration->email;
 
+                // Invité sans contact pour ce canal (ex. ajouté sur place sans email) : compté en échec, sans planter l'envoi.
+                $contact = $broadcast->channel === 'email' ? $registration->email : $registration->telephone;
+                if (!$contact) {
+                    $failed++;
+                    if (count($errors) < 50) {
+                        $errors[] = $name . ' : ' . ($broadcast->channel === 'email' ? 'aucun email' : 'aucun téléphone');
+                    }
+
+                    return;
+                }
+
                 if ($broadcast->channel === 'email') {
                     $html = view('emails.event-broadcast', compact('broadcast', 'registration', 'name', 'fileUrl'))->render();
                     $text = "Bonjour {$name},\n\n{$broadcast->message}" . ($fileUrl ? "\n\nFichier : {$fileUrl}" : '');

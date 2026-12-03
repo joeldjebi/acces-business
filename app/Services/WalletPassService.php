@@ -331,9 +331,9 @@ class WalletPassService
     private function holderEmail(EventRegistration $registration): string
     {
         if ($registration->statut_reponse === 'represente' && $registration->representant_statut === 'confirme') {
-            return $registration->representant_email ?: $registration->email;
+            return (string) ($registration->representant_email ?: $registration->email);
         }
 
-        return $registration->email;
+        return (string) $registration->email;
     }
 }

@@ -77,7 +77,7 @@
         </div>
 
         @if($organizations->hasPages())
-            <div class="ui-pager" style="border-top: 1px solid var(--app-line)">{{ $organizations->links() }}</div>
+            <div class="ui-pager" style="border-top: 1px solid var(--app-line)">{{ $organizations->links('pagination::bootstrap-5') }}</div>
         @endif
     </section>
 </div>

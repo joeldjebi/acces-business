@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Support\MailSettings;
+use App\Support\DeliverySettings;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -14,6 +14,27 @@ use Illuminate\Support\Facades\Mail;
 class SmtpMailService
 {
     private const MAILER = 'platform_smtp';
+
+    /** Configuration du transport SMTP à partir des champs d'un compte. */
+    public static function transportConfig(array $config): array
+    {
+        // « smtps » : valeur MAIL_SCHEME du .env équivalente à SSL.
+        $encryption = in_array($config['encryption'] ?? null, ['ssl', 'smtps'], true) ? 'ssl' : null;
+
+        return [
+            'transport' => 'smtp',
+            // "ssl" = connexion chiffrée dès le départ (port 465) ; sinon STARTTLS est négocié automatiquement.
+            'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp',
+            'host' => $config['host'] ?? null,
+            'port' => (int) (($config['port'] ?? null) ?: ($encryption === 'ssl' ? 465 : 587)),
+            'username' => $config['username'] ?? null,
+            'password' => $config['password'] ?? null,
+            'timeout' => 20,
+            'local_domain' => config('mail.mailers.smtp.local_domain'),
+            'from_email' => $config['from_email'] ?? null,
+            'from_name' => $config['from_name'] ?? null,
+        ];
+    }
 
     /**
      * @param array|null $attachments [['ContentType' => '...', 'Filename' => '...', 'Base64Content' => '...']]
@@ -29,14 +50,17 @@ class SmtpMailService
         ?array $attachments = null,
         ?array $smtp = null
     ): array {
-        $smtp ??= MailSettings::smtp();
+        if ($smtp === null) {
+            $account = collect(DeliverySettings::get('mail')['accounts'])->firstWhere('driver', 'smtp');
+            $smtp = self::transportConfig($account ? DeliverySettings::config('mail', $account) : []);
+        }
         $fromEmail ??= $smtp['from_email'];
         $fromName ??= $smtp['from_name'];
 
         if (!$smtp['host'] || !$fromEmail) {
             Log::error('SMTP : hôte ou adresse d’expédition non configuré');
 
-            return ['success' => false, 'message' => 'L’email n’a pas pu être envoyé. Réessayez plus tard.'];
+            return ['success' => false, 'message' => 'L’email n’a pas pu être envoyé. Réessayez plus tard.', 'error' => 'missing_config: ' . (!$smtp['host'] ? 'serveur SMTP' : 'adresse d’expédition')];
         }
 
         // Mailer construit à la volée avec les réglages courants.

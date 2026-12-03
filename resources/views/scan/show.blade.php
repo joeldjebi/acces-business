@@ -38,6 +38,37 @@
     .result .name { font-size: 1.35rem; font-weight: 600; }
     .result .detail { font-size: 1rem; margin-top: 6px; opacity: .85; }
     .result .next { background: rgba(255, 255, 255, .22); border: 0; border-radius: 980px; color: #fff; font: inherit; font-weight: 600; margin-top: 26px; padding: 12px 26px; }
+    .result.existing { background: rgba(0, 113, 227, .96); }
+    .result .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 26px; }
+    .result .actions .next { margin-top: 0; }
+    .result .next.primary { background: #fff; color: #0071e3; }
+    .manual .add { align-items: center; background: rgba(255, 255, 255, .14); color: #fff; display: inline-flex; font-size: 1.35rem; justify-content: center; padding: 0; width: 46px; }
+    /* Fiche « invité sur place » */
+    .sheet-backdrop { background: rgba(0, 0, 0, .5); inset: 0; opacity: 0; pointer-events: none; position: absolute; transition: opacity .2s; z-index: 20; }
+    .sheet-backdrop.is-on { opacity: 1; pointer-events: auto; }
+    .sheet { background: #1c1c1e; border-radius: 22px 22px 0 0; bottom: 0; color: #fff; left: 0; max-height: 92dvh; overflow-y: auto; padding: 10px 18px calc(18px + env(safe-area-inset-bottom)); position: absolute; right: 0; transform: translateY(105%); transition: transform .28s cubic-bezier(.25, .1, .25, 1); z-index: 21; }
+    .sheet.is-on { transform: none; }
+    .sheet .grip { background: rgba(255, 255, 255, .3); border-radius: 3px; height: 5px; margin: 0 auto 12px; width: 38px; }
+    .sheet-head { align-items: center; display: flex; justify-content: space-between; margin-bottom: 14px; }
+    .sheet-head h2 { font-size: 1.15rem; font-weight: 700; margin: 0; }
+    .sheet-head button { background: none; border: 0; color: #0a84ff; font: inherit; font-size: 1rem; }
+    .sheet .group { background: #2c2c2e; border-radius: 12px; margin-bottom: 14px; overflow: hidden; }
+    .sheet .group input:not([type=checkbox]):not([type=radio]) { background: transparent; border: 0; border-bottom: 1px solid rgba(255, 255, 255, .08); color: #fff; display: block; font: inherit; height: 48px; padding: 0 14px; width: 100%; }
+    .sheet .group input:last-child { border-bottom: 0; }
+    .sheet .group input::placeholder { color: rgba(255, 255, 255, .45); }
+    .sheet .label { color: rgba(255, 255, 255, .6); font-size: .78rem; margin: 0 4px 6px; text-transform: none; }
+    .sheet .seg { background: #2c2c2e; border-radius: 10px; display: grid; gap: 2px; grid-template-columns: repeat(3, 1fr); margin-bottom: 14px; padding: 2px; }
+    .sheet .seg label { border-radius: 8px; cursor: pointer; font-size: .88rem; font-weight: 600; margin: 0; padding: 9px 4px; text-align: center; }
+    .sheet .seg input { display: none; }
+    .sheet .seg label:has(input:checked) { background: #636366; }
+    .sheet .toggle { align-items: center; border-bottom: 1px solid rgba(255, 255, 255, .08); display: flex; gap: 10px; justify-content: space-between; margin: 0; min-height: 48px; padding: 0 14px; }
+    .sheet .toggle:last-child { border-bottom: 0; }
+    .sheet .toggle input { accent-color: #34c759; height: 22px; width: 22px; }
+    .sheet .toggle.is-off { opacity: .4; }
+    .sheet .price { color: rgba(255, 255, 255, .6); font-size: .8rem; margin: -6px 4px 14px; }
+    .sheet .error { background: rgba(255, 69, 58, .16); border-radius: 10px; color: #ff6961; font-size: .88rem; margin-bottom: 12px; padding: 10px 12px; }
+    .sheet .submit { background: #0a84ff; border: 0; border-radius: 14px; color: #fff; font: inherit; font-size: 1.02rem; font-weight: 600; height: 52px; width: 100%; }
+    .sheet .submit:disabled { opacity: .5; }
 </style>
 @endpush
 
@@ -60,16 +91,61 @@
     </header>
 
     <form class="manual" id="manualForm" autocomplete="off">
+        @if($event->allow_onsite_registration)
+            <button type="button" class="add" id="openOnsite" aria-label="Ajouter un invité sur place" title="Invité sur place"><i class="bi bi-person-plus"></i></button>
+        @endif
         <input id="manualCode" placeholder="Saisir le code de l’invitation" aria-label="Code de l’invitation">
         <button type="submit">Valider</button>
     </form>
+
+    @if($event->allow_onsite_registration)
+        @php $paid = $event->requiresPayment(); @endphp
+        <div class="sheet-backdrop" id="onsiteBackdrop"></div>
+        <form class="sheet" id="onsiteSheet" autocomplete="off" novalidate aria-labelledby="onsiteTitle" role="dialog">
+            <div class="grip"></div>
+            <div class="sheet-head">
+                <button type="button" data-close-sheet>Annuler</button>
+                <h2 id="onsiteTitle">Invité sur place</h2>
+                <span style="width:58px"></span>
+            </div>
+            <div class="error" id="onsiteError" hidden></div>
+            <p class="label">Identité</p>
+            <div class="group">
+                <input name="prenom" placeholder="Prénom" autocapitalize="words">
+                <input name="nom" placeholder="Nom *" autocapitalize="words" required>
+                <input name="entreprise" placeholder="Organisation (facultatif)">
+            </div>
+            <p class="label">Contact (facultatif, pour lui envoyer sa carte)</p>
+            <div class="group">
+                <input name="telephone" type="tel" inputmode="tel" placeholder="Téléphone">
+                <input name="email" type="email" inputmode="email" autocapitalize="off" placeholder="Email">
+            </div>
+            @if($paid)
+                <p class="label">Billet</p>
+                <div class="seg" role="radiogroup">
+                    @foreach(\App\Services\OnsiteRegistrationService::PAYMENT_MODES as $value => $label)
+                        <label><input type="radio" name="payment" value="{{ $value }}">{{ $label }}</label>
+                    @endforeach
+                </div>
+                <p class="price">Prix du billet : {{ number_format($event->ticketAmount(), 0, ',', ' ') }} XOF, à encaisser sur place.</p>
+            @endif
+            <div class="group">
+                <label class="toggle" data-needs="email"><span>Envoyer sa carte par email</span><input type="checkbox" name="notify_email" value="1" checked></label>
+                <label class="toggle" data-needs="telephone"><span>Envoyer sa carte par SMS <small style="opacity:.6">(1 crédit)</small></span><input type="checkbox" name="notify_sms" value="1"></label>
+            </div>
+            <button type="submit" class="submit" id="onsiteSubmit">Ajouter et valider l’entrée</button>
+        </form>
+    @endif
 
     <div class="result" id="result" role="status" aria-live="assertive">
         <i id="resultIcon"></i>
         <h2 id="resultTitle"></h2>
         <div class="name" id="resultName"></div>
         <div class="detail" id="resultDetail"></div>
-        <button type="button" class="next" id="nextBtn">Scanner le suivant</button>
+        <div class="actions">
+            <button type="button" class="next primary" id="checkExistingBtn" hidden>Valider son entrée</button>
+            <button type="button" class="next" id="nextBtn">Scanner le suivant</button>
+        </div>
     </div>
 </main>
 @endsection
@@ -82,7 +158,8 @@
     const csrf = document.querySelector('meta[name="csrf-token"]').content;
     const video = document.getElementById('camera');
     const result = document.getElementById('result');
-    const icons = { ok: 'bi-check-circle-fill', duplicate: 'bi-exclamation-circle-fill', refused: 'bi-x-circle-fill', invalid: 'bi-question-circle-fill' };
+    const icons = { ok: 'bi-check-circle-fill', duplicate: 'bi-exclamation-circle-fill', refused: 'bi-x-circle-fill', invalid: 'bi-question-circle-fill', existing: 'bi-person-check-fill' };
+    let existingCode = null;
     let busy = false, lastCode = null, lastAt = 0, hideTimer = null, detector = null;
     const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true });
 
@@ -105,13 +182,19 @@
         document.getElementById('resultName').textContent = data.name || '';
         document.getElementById('resultDetail').textContent = data.detail || '';
         if (data.stats) document.getElementById('count').textContent = data.stats.arrived + ' / ' + data.stats.expected;
+        // Invité déjà sur la liste (ajout sur place) : on propose de valider son entrée, sans fermeture automatique.
+        existingCode = data.status === 'existing' ? data.code : null;
+        document.getElementById('checkExistingBtn').hidden = !existingCode;
         beep(data.status === 'ok');
         if (navigator.vibrate) navigator.vibrate(data.status === 'ok' ? 80 : [120, 80, 120]);
         clearTimeout(hideTimer);
         // Retour automatique au scan : plus rapide quand c'est validé.
-        hideTimer = setTimeout(hide, data.status === 'ok' ? 1600 : 3200);
+        if (!existingCode) hideTimer = setTimeout(hide, data.status === 'ok' ? 1600 : 3200);
     };
-    const hide = () => { result.className = 'result'; busy = false; };
+    const hide = () => { result.className = 'result'; busy = false; existingCode = null; };
+    document.getElementById('checkExistingBtn').addEventListener('click', () => {
+        const code = existingCode; hide(); lastCode = null; if (code) submit(code);
+    });
     document.getElementById('nextBtn').addEventListener('click', () => { clearTimeout(hideTimer); hide(); });
 
     const submit = async (code) => {
@@ -133,6 +216,52 @@
         const input = document.getElementById('manualCode');
         if (input.value.trim()) { lastCode = null; submit(input.value.trim()); input.value = ''; input.blur(); }
     });
+
+    // ----- Invité sur place -----
+    const sheet = document.getElementById('onsiteSheet');
+    if (sheet) {
+        const backdrop = document.getElementById('onsiteBackdrop');
+        const error = document.getElementById('onsiteError');
+        const submitBtn = document.getElementById('onsiteSubmit');
+        const open = () => { busy = true; sheet.classList.add('is-on'); backdrop.classList.add('is-on'); error.hidden = true; setTimeout(() => sheet.querySelector('[name=prenom]').focus(), 250); };
+        const close = () => { sheet.classList.remove('is-on'); backdrop.classList.remove('is-on'); document.activeElement?.blur(); busy = false; };
+        // Les envois de carte ne sont possibles que si le contact correspondant est saisi.
+        const syncToggles = () => sheet.querySelectorAll('[data-needs]').forEach((row) => {
+            const filled = sheet.querySelector('[name=' + row.dataset.needs + ']').value.trim() !== '';
+            row.classList.toggle('is-off', !filled);
+            row.querySelector('input').disabled = !filled;
+        });
+        document.getElementById('openOnsite').addEventListener('click', open);
+        backdrop.addEventListener('click', close);
+        sheet.querySelector('[data-close-sheet]').addEventListener('click', close);
+        sheet.querySelectorAll('[name=email],[name=telephone]').forEach((i) => i.addEventListener('input', syncToggles));
+        syncToggles();
+
+        sheet.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const body = Object.fromEntries(new FormData(sheet).entries());
+            if (!String(body.nom || '').trim()) { error.textContent = 'Indiquez au moins le nom de l’invité.'; error.hidden = false; return; }
+            if (sheet.querySelector('[name=payment]') && !body.payment) { error.textContent = 'Indiquez si le billet est payé ou offert.'; error.hidden = false; return; }
+            submitBtn.disabled = true; error.hidden = true;
+            try {
+                const response = await fetch(@json(route('scan.onsite', $event)), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }, body: JSON.stringify(body) });
+                if (response.status === 419 || response.status === 401) { location.reload(); return; }
+                const data = await response.json();
+                if (response.status === 422) {
+                    error.textContent = Object.values(data.errors || {})[0]?.[0] || data.message; error.hidden = false;
+                } else if (data.status === 'refused') {
+                    error.textContent = data.title + ' : ' + (data.detail || ''); error.hidden = false;
+                } else {
+                    close(); sheet.reset(); syncToggles();
+                    busy = true; lastCode = null; show(data);
+                }
+            } catch (err) {
+                error.textContent = 'Pas de connexion. Vérifiez le réseau puis réessayez.'; error.hidden = false;
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+    }
 
     const scanFrame = async () => {
         if (!busy && video.readyState === video.HAVE_ENOUGH_DATA) {

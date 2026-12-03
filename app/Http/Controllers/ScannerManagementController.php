@@ -25,6 +25,7 @@ class ScannerManagementController extends Controller
             'available' => User::where('organization_id', $organization->id)->where('role', 'scanner')
                 ->whereDoesntHave('scannerEvents', fn ($q) => $q->whereKey($event->id))->orderBy('name')->get(),
             'smsCredits' => SmsCredits::remaining($organization),
+            'onsiteCount' => \App\Models\EventRegistration::where('event_id', $event->id)->where('source', 'sur_place')->count(),
         ]);
     }
 
@@ -56,6 +57,17 @@ class ScannerManagementController extends Controller
         $scanner->scannerEvents()->syncWithoutDetaching([$event->id]);
 
         return back()->with('success', $scanner->name . ' peut maintenant scanner cet événement.');
+    }
+
+    /** Autorise (ou non) les agents d'accueil à ajouter des invités sur place. */
+    public function toggleOnsite(Request $request, Event $event)
+    {
+        $enabled = $request->boolean('allow_onsite_registration');
+        $event->forceFill(['allow_onsite_registration' => $enabled])->save();
+
+        return back()->with('success', $enabled
+            ? 'Les agents d’accueil peuvent ajouter des invités sur place.'
+            : 'Ajout d’invités sur place désactivé.');
     }
 
     /** Retire l'autorisation d'un scanner sur un événement. */

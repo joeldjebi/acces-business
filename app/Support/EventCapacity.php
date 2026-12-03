@@ -17,7 +17,14 @@ class EventCapacity
 {
     public static function occupied(Event $event): int
     {
-        return self::occupiedEmails($event)->count();
+        // Invités sur place sans email : une place chacun.
+        $withoutEmail = EventRegistration::where('event_id', $event->id)
+            ->forOrganization($event->organization_id)
+            ->where(fn ($q) => $q->whereNull('email')->orWhere('email', ''))
+            ->where('statut_reponse', '!=', 'absent')
+            ->count();
+
+        return self::occupiedEmails($event)->count() + $withoutEmail;
     }
 
     /**

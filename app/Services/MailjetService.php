@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use App\Support\MailSettings;
+use App\Support\DeliverySettings;
 use Illuminate\Support\Facades\Log;
 
 class MailjetService
@@ -14,9 +14,8 @@ class MailjetService
     public function __construct()
     {
         $this->apiUrl = 'https://api.mailjet.com/v3.1/send';
-        $config = MailSettings::mailjet();
-        $this->apiKeyPublic = $config['api_key_public'];
-        $this->apiKeyPrivate = $config['api_key_private'];
+        $this->apiKeyPublic = config('services.mailjet.api_key_public');
+        $this->apiKeyPrivate = config('services.mailjet.api_key_private');
     }
 
     /**
@@ -42,13 +41,13 @@ class MailjetService
         ?string $fromName = null,
         ?array $attachments = null
     ): array {
-        // Point d'entrée unique de tous les emails : service principal choisi par la plateforme, puis secours éventuel.
+        // Point d'entrée unique de tous les emails : compte principal choisi par la plateforme, puis secours éventuel.
         $result = ['success' => false, 'message' => 'L’email n’a pas pu être envoyé. Réessayez plus tard.'];
-        foreach (MailSettings::chain() as $index => $provider) {
+        foreach (DeliverySettings::chain('mail') as $index => $account) {
             if ($index > 0) {
-                Log::warning('Email : bascule sur le service de secours', ['provider' => $provider, 'to_email' => $toEmail]);
+                Log::warning('Email : bascule sur le compte de secours', ['account' => $account['name'], 'to_email' => $toEmail]);
             }
-            $result = $this->sendWith($provider, $toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments);
+            $result = $this->sendWith($account, $toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments);
             if ($result['success'] ?? false) {
                 return $result;
             }
@@ -57,9 +56,9 @@ class MailjetService
         return $result;
     }
 
-    /** Envoi par un service donné, sans secours (utilisé aussi pour les emails de test). */
+    /** Envoi par un compte donné, sans secours (utilisé aussi pour les emails de test). */
     public function sendWith(
-        string $provider,
+        array $account,
         string $toEmail,
         string $toName,
         string $subject,
@@ -69,14 +68,17 @@ class MailjetService
         ?string $fromName = null,
         ?array $attachments = null
     ): array {
-        if ($provider === 'smtp') {
-            return app(SmtpMailService::class)->send($toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments);
-        }
+        $config = DeliverySettings::config('mail', $account);
 
-        return $this->sendViaMailjet($toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments);
+        return match ($account['driver']) {
+            'smtp' => app(SmtpMailService::class)->send($toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments, SmtpMailService::transportConfig($config)),
+            'mailjet' => $this->sendViaMailjet($config, $toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments),
+            default => app(EmailDriverService::class)->send($account['driver'], $config, $toEmail, $toName, $subject, $textPart, $htmlPart, $fromEmail, $fromName, $attachments),
+        };
     }
 
     private function sendViaMailjet(
+        array $config,
         string $toEmail,
         string $toName,
         string $subject,
@@ -87,23 +89,27 @@ class MailjetService
         ?array $attachments = null
     ): array {
 
+        $this->apiKeyPublic = $config['api_key_public'] ?? null;
+        $this->apiKeyPrivate = $config['api_key_private'] ?? null;
         if (!$this->apiKeyPublic || !$this->apiKeyPrivate) {
             Log::error('Mailjet Service: Clés API non configurées');
             return [
                 'success' => false,
                 'message' => 'L’email n’a pas pu être envoyé. Réessayez plus tard.',
+                'error' => 'missing_config: clé API publique ou secrète',
             ];
         }
 
         // Utiliser les valeurs par défaut de la config si non fournies
-        $fromEmail = $fromEmail ?? MailSettings::mailjet()['from_email'];
-        $fromName = $fromName ?? MailSettings::mailjet()['from_name'];
+        $fromEmail = $fromEmail ?? $config['from_email'];
+        $fromName = $fromName ?? $config['from_name'];
 
         if (!$fromEmail) {
             Log::error('Mailjet Service: Email expéditeur non configuré');
             return [
                 'success' => false,
                 'message' => 'L’email n’a pas pu être envoyé. Réessayez plus tard.',
+                'error' => 'missing_config: adresse d’expédition',
             ];
         }
 
@@ -178,6 +184,7 @@ class MailjetService
                 return [
                     'success' => false,
                     'message' => 'L’email n’a pas pu être envoyé. Réessayez plus tard.',
+                    'error' => 'connection: ' . $curlError,
                 ];
             }
 

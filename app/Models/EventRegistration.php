@@ -22,6 +22,8 @@ class EventRegistration extends Model
         'entreprise',
         'fonction',
         'statut_reponse',
+        'source',
+        'registered_by',
         'token_unique',
         'qr_code_path',
         'carte_envoyee',
@@ -203,6 +205,16 @@ class EventRegistration extends Model
         return !is_null($this->checked_in_at);
     }
 
+    public function isOnsite(): bool
+    {
+        return $this->source === 'sur_place';
+    }
+
+    public function registeredBy()
+    {
+        return $this->belongsTo(User::class, 'registered_by');
+    }
+
     public function checkInDisplayName(): string
     {
         if ($this->isRepresented()) {
@@ -232,7 +244,8 @@ class EventRegistration extends Model
     {
         $this->loadMissing('event.typeTarification');
 
-        return !$this->event?->requiresPayment() || $this->payment_status === 'paid';
+        // « offered » : billet offert sur place par l'agent d'accueil.
+        return !$this->event?->requiresPayment() || in_array($this->payment_status, ['paid', 'offered'], true);
     }
 
     /**

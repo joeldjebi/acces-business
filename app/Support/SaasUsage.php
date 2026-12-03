@@ -29,7 +29,9 @@ class SaasUsage
                 'events' => Event::forOrganization($organizationId)->count(),
                 // Les agents d'accueil (scanners) ne comptent pas dans le forfait.
                 'users' => User::where('organization_id', $organizationId)->where('role', '!=', 'scanner')->count(),
-                'invitations' => EventAccessLink::forOrganization($organizationId)->count(),
+                // Invitations envoyées + invités ajoutés sur place par les agents d'accueil.
+                'invitations' => EventAccessLink::forOrganization($organizationId)->count()
+                    + \App\Models\EventRegistration::where('organization_id', $organizationId)->where('source', 'sur_place')->count(),
             ],
         ];
     }

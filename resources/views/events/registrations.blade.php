@@ -233,14 +233,14 @@
                                 <td>
                                     <div class="ui-person">
                                         <span class="ui-avatar">{{ strtoupper(mb_substr($registration->prenom ?: $registration->nom ?: $registration->email, 0, 1)) }}</span>
-                                        <div><strong>{{ $registration->nom_complet ?: '—' }}</strong><small>{{ $registration->email }}{{ $registration->telephone ? ' · ' . $registration->telephone : '' }}</small></div>
+                                        <div><strong>{{ $registration->nom_complet ?: '—' }}@if($registration->isOnsite()) <span class="ui-pill gold ms-1" title="Ajouté sur place par {{ $registration->registeredBy?->name ?? 'un agent d’accueil' }}"><i class="bi bi-person-plus"></i>Sur place</span>@endif</strong><small>{{ $registration->email ?: 'Sans email' }}{{ $registration->telephone ? ' · ' . $registration->telephone : '' }}</small></div>
                                     </div>
                                 </td>
                                 <td class="col-hide">{{ $registration->entreprise ?: '—' }}<span class="ui-sub">{{ $registration->fonction }}</span></td>
                                 <td class="col-response">
                                     <span class="ui-pill dot {{ $responseTones[$registration->statut_reponse] ?? '' }}">{{ $responseLabels[$registration->statut_reponse] ?? 'En attente' }}</span>
                                     @if($event->requiresPayment())
-                                        @php [$payLabel, $payTone] = ['paid' => ['Billet payé', 'success'], 'pending' => ['Paiement en attente', 'warning'], 'failed' => ['Paiement échoué', 'danger']][$registration->payment_status] ?? ['Billet non payé', 'danger']; @endphp
+                                        @php [$payLabel, $payTone] = ['paid' => ['Billet payé', 'success'], 'offered' => ['Billet offert', 'info'], 'pending' => ['Paiement en attente', 'warning'], 'failed' => ['Paiement échoué', 'danger']][$registration->payment_status] ?? ['Billet non payé', 'danger']; @endphp
                                         <span class="ui-pill {{ $payTone }} mt-1"><i class="bi bi-ticket-perforated"></i>{{ $payLabel }}</span>
                                     @endif
                                     @if($registration->statut_reponse === 'represente')

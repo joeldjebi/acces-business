@@ -59,7 +59,25 @@
             @endif
         </section>
 
-        <aside class="ui-card">
+        <aside class="d-grid gap-3 align-content-start">
+        <form method="POST" action="{{ route('events.scanners.onsite', $event) }}" class="ui-card">
+            @csrf
+            @method('PUT')
+            <label class="ui-card-body d-flex align-items-start justify-content-between gap-3 m-0" style="cursor:pointer">
+                <span>
+                    <strong class="d-block" style="color:var(--app-ink); font-size:.95rem; font-weight:600">Invités sur place</strong>
+                    <span class="d-block text-muted small mt-1">Les agents peuvent ajouter un invité non prévu depuis l’écran de scan ; son entrée est validée aussitôt.{{ $event->requiresPayment() ? ' Billet payé sur place (espèces, Mobile Money) ou offert.' : '' }}</span>
+                </span>
+                <span class="form-check form-switch m-0 flex-shrink-0">
+                    <input type="hidden" name="allow_onsite_registration" value="0">
+                    <input class="form-check-input m-0" style="float:none" type="checkbox" role="switch" name="allow_onsite_registration" value="1" @checked($event->allow_onsite_registration) onchange="this.form.submit()" aria-label="Autoriser les invités sur place">
+                </span>
+            </label>
+            @if($event->allow_onsite_registration && ($onsiteCount ?? 0) > 0)
+                <div class="ui-card-body pt-0 small text-muted">{{ $onsiteCount }} invité(s) ajouté(s) sur place.</div>
+            @endif
+        </form>
+        <section class="ui-card">
             <div class="ui-card-head"><div><h2>Comment ça marche</h2></div></div>
             <div class="ui-card-body pt-0">
                 <ol class="steps">
@@ -69,6 +87,7 @@
                     <li>Il ne voit que les événements que vous lui attribuez, sans accès à la console.</li>
                 </ol>
             </div>
+        </section>
         </aside>
     </div>
 </div>

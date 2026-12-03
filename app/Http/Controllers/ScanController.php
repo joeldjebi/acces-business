@@ -5,10 +5,12 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\CheckInService;
+use App\Services\OnsiteRegistrationService;
 use App\Services\SmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
@@ -97,6 +99,24 @@ class ScanController extends Controller
         $data = $request->validate(['code' => 'required|string|max:500']);
 
         return response()->json($checkIn->check($event, $data['code'], $request) + ['stats' => CheckInService::stats($event)]);
+    }
+
+    /** Ajoute un invité sur place (si la structure l'a autorisé) et valide son entrée. */
+    public function onsite(Request $request, Event $event, OnsiteRegistrationService $onsite)
+    {
+        $this->authorizeEvent($request, $event);
+        $data = $request->validate([
+            'prenom' => 'nullable|string|max:100',
+            'nom' => 'required|string|max:100',
+            'telephone' => 'nullable|string|max:30',
+            'email' => 'nullable|email|max:255',
+            'entreprise' => 'nullable|string|max:150',
+            'payment' => ['nullable', Rule::in(array_keys(OnsiteRegistrationService::PAYMENT_MODES))],
+            'notify_email' => 'nullable|boolean',
+            'notify_sms' => 'nullable|boolean',
+        ], ['nom.required' => 'Indiquez au moins le nom de l’invité.']);
+
+        return response()->json($onsite->register($event, $data, $request->user(), $request) + ['stats' => CheckInService::stats($event)]);
     }
 
     private function authorizeEvent(Request $request, Event $event): void

@@ -56,6 +56,7 @@ Route::prefix('scan')->name('scan.')->group(function () {
         Route::put('/mot-de-passe', [\App\Http\Controllers\ScanController::class, 'updatePassword'])->name('password.update');
         Route::get('/evenements/{event}', [\App\Http\Controllers\ScanController::class, 'show'])->name('show');
         Route::post('/evenements/{event}/scan', [\App\Http\Controllers\ScanController::class, 'check'])->name('check')->middleware('throttle:240,1');
+        Route::post('/evenements/{event}/sur-place', [\App\Http\Controllers\ScanController::class, 'onsite'])->name('onsite')->middleware('throttle:60,1');
     });
 });
 
@@ -81,10 +82,10 @@ Route::middleware(['auth', 'role:platform_admin'])->prefix('platform')->name('pl
     Route::get('/invitation-experience', [PlatformInvitationExperienceController::class, 'edit'])->name('invitation-experience.edit');
     Route::put('/invitation-experience', [PlatformInvitationExperienceController::class, 'update'])->name('invitation-experience.update');
     Route::get('/emails', [PlatformMailSettingsController::class, 'edit'])->name('mail-settings.edit');
-    Route::put('/emails', [PlatformMailSettingsController::class, 'update'])->name('mail-settings.update');
-    Route::post('/emails/test', [PlatformMailSettingsController::class, 'test'])->name('mail-settings.test')->middleware('throttle:6,1');
-    Route::put('/emails/sms', [PlatformMailSettingsController::class, 'updateSms'])->name('mail-settings.sms.update');
-    Route::post('/emails/sms/test', [PlatformMailSettingsController::class, 'testSms'])->name('mail-settings.sms.test')->middleware('throttle:6,1');
+    Route::put('/emails/{channel}', [PlatformMailSettingsController::class, 'update'])->whereIn('channel', ['mail', 'sms'])->name('mail-settings.update');
+    Route::post('/emails/{channel}/comptes', [PlatformMailSettingsController::class, 'storeAccount'])->whereIn('channel', ['mail', 'sms'])->name('mail-settings.accounts.store');
+    Route::delete('/emails/{channel}/comptes/{account}', [PlatformMailSettingsController::class, 'destroyAccount'])->whereIn('channel', ['mail', 'sms'])->name('mail-settings.accounts.destroy');
+    Route::post('/emails/{channel}/test', [PlatformMailSettingsController::class, 'test'])->whereIn('channel', ['mail', 'sms'])->name('mail-settings.test')->middleware('throttle:6,1');
     Route::get('/organizations', [PlatformAdminController::class, 'organizations'])->name('organizations');
     Route::post('/organizations', [PlatformAdminController::class, 'storeOrganization'])->name('organizations.store');
     Route::delete('/organizations/purge', [PlatformAdminController::class, 'purgeOrganizations'])->name('organizations.purge');
@@ -176,6 +177,7 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/events/{event}/accueil', [\App\Http\Controllers\ScannerManagementController::class, 'eventTeam'])->name('events.scanners');
         Route::post('/events/{event}/accueil', [\App\Http\Controllers\ScannerManagementController::class, 'attach'])->name('events.scanners.attach');
         Route::delete('/events/{event}/accueil/{scanner}', [\App\Http\Controllers\ScannerManagementController::class, 'detach'])->name('events.scanners.detach');
+        Route::put('/events/{event}/accueil/sur-place', [\App\Http\Controllers\ScannerManagementController::class, 'toggleOnsite'])->name('events.scanners.onsite');
         Route::post('/scanners', [\App\Http\Controllers\ScannerManagementController::class, 'store'])->name('scanners.store');
         Route::post('/scanners/{scanner}/acces', [\App\Http\Controllers\ScannerManagementController::class, 'resend'])->name('scanners.resend');
         Route::delete('/scanners/{scanner}', [\App\Http\Controllers\ScannerManagementController::class, 'destroy'])->name('scanners.destroy');

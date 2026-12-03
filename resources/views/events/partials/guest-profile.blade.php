@@ -255,13 +255,16 @@
         <section class="ui-card">
             <div class="ui-card-head"><div><h2>Informations</h2></div></div>
             <div class="facts">
-                <div class="fact"><div class="fact-label">Inscrit le</div><div class="fact-value">{{ $dateTime($registration->date_inscription) ?? '—' }}</div></div>
+                <div class="fact"><div class="fact-label">Inscrit le</div><div class="fact-value">{{ $dateTime($registration->date_inscription) ?? '—' }}@if($registration->isOnsite())<small>Sur place, par {{ $registration->registeredBy?->name ?? 'un agent d’accueil' }}</small>@endif</div></div>
                 <div class="fact"><div class="fact-label">Répondu le</div><div class="fact-value">{{ $dateTime($registration->date_reponse) ?? '—' }}</div></div>
                 @if($event->requiresPayment())
                     <div class="fact">
                         <div class="fact-label">Billet</div>
                         <div class="fact-value">
-                            @if($registration->payment_status === 'paid')
+                            @if($registration->payment_status === 'offered')
+                                <span class="ui-pill info">Offert</span>
+                                <small>{{ $dateTime($registration->paid_at) }} · sur place</small>
+                            @elseif($registration->payment_status === 'paid')
                                 <span class="ui-pill success">Payé</span> {{ number_format((int) $registration->payment_amount, 0, ',', ' ') }} XOF
                                 <small>{{ $dateTime($registration->paid_at) }}@if($registration->payment_channel) · {{ ['orange' => 'Orange Money', 'mtn' => 'MTN Money', 'moov' => 'Moov Money', 'wave' => 'Wave', 'fineo' => 'Compte Fineo'][$registration->payment_channel] ?? $registration->payment_channel }}@endif</small>
                             @else
