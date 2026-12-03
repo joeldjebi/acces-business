@@ -137,7 +137,7 @@ class EventCommunicationService
             return ['success' => false, 'message' => $message];
         }
 
-        $result = $this->smsService->send($phone, $this->thankYouMessage($registration));
+        $result = $this->smsService->send($phone, $this->thankYouMessage($registration), 'thanks-' . $registration->id);
         $success = (bool) ($result['success'] ?? false);
 
         if ($success) {
@@ -220,6 +220,97 @@ class EventCommunicationService
         return $query;
     }
 
+    /**
+     * Relance un invité qui n'a pas répondu par le canal choisi (email, sms ou both).
+     * $target : inscription en attente, ou invitation jamais ouverte.
+     * @return array{email: ?bool, sms: ?string} résultat par canal (null = non demandé)
+     */
+    public function remind(EventRegistration|EventAccessLink $target, string $channel, ?Request $request = null, bool $automatic = false): array
+    {
+        $result = ['email' => null, 'sms' => null];
+
+        if (in_array($channel, ['email', 'both'], true)) {
+            $result['email'] = $target instanceof EventRegistration
+                ? $this->sendReminder($target, $request, $automatic)
+                : $this->sendLinkReminder($target, $automatic);
+        }
+
+        if (in_array($channel, ['sms', 'both'], true)) {
+            $result['sms'] = $this->sendReminderSms($target, $request, $automatic);
+        }
+
+        // Une relance réussie par SMS compte comme une relance (pas plus d'une par 24 h).
+        if ($result['sms'] === 'sent' && !$result['email']) {
+            $target->forceFill(['last_reminder_sent_at' => now(), 'reminder_count' => ((int) $target->reminder_count) + 1])->save();
+        }
+
+        return $result;
+    }
+
+    /**
+     * Relance par SMS (1 crédit, 159 caractères max). Statuts : sent, failed, no_credit, no_phone.
+     */
+    public function sendReminderSms(EventRegistration|EventAccessLink $target, ?Request $request = null, bool $automatic = false): string
+    {
+        $target->loadMissing('event.organization');
+        $event = $target->event;
+        $organization = $event?->organization;
+        $isRegistration = $target instanceof EventRegistration;
+
+        // Lien personnel de l'invité (lien court) ; à défaut, page de réponse de l'événement.
+        $link = $isRegistration
+            ? $event?->accessLinks()->where('email_destinataire', $target->email)->latest()->first()
+            : $target;
+        $phone = $target->telephone ?: $link?->telephone;
+
+        if (!$organization || !SmsService::normalizePhone($phone)) {
+            return 'no_phone';
+        }
+
+        if (!\App\Support\SmsCredits::take($organization)) {
+            return 'no_credit';
+        }
+
+        $brand = (($organization->settings ?? [])['branding']['brand_name'] ?? null) ?: $organization->name;
+        $message = \App\Support\SmsText::render(\App\Support\SmsTemplates::for($organization, 'reminder'), [
+            'structure' => $brand,
+            'prenom' => $target->prenom,
+            'nom' => $target->nom,
+            'evenement' => $event->titre,
+            'date' => $event->date_debut?->format('d/m'),
+            'heure' => $event->heure_debut ? substr($event->heure_debut, 0, 5) : '',
+            'lieu' => $event->lieu ?: $event->ville,
+            'lien' => $link?->short_url ?? route('events.respond', $event),
+        ]);
+
+        $sent = $this->smsService->send($phone, $message, 'reminder-' . ($isRegistration ? 'r' : 'l') . $target->id);
+        $success = (bool) ($sent['success'] ?? false);
+        if (!$success) {
+            \App\Support\SmsCredits::refund($organization);
+        }
+
+        if ($isRegistration) {
+            $this->activityLogger->log($target, $success ? 'reminder_sent' : 'reminder_failed', $success ? 'Relance envoyée par SMS' : 'Relance SMS échouée', null, ['automatic' => $automatic, 'channel' => 'sms'], $request, $automatic ? 'system' : null);
+        }
+
+        return $success ? 'sent' : 'failed';
+    }
+
+    /** Résumé lisible d'un lot de relances. */
+    public static function reminderSummary(array $results): string
+    {
+        $count = fn ($key, $value) => collect($results)->where($key, $value)->count();
+        $parts = array_filter([
+            $count('email', true) ? $count('email', true) . ' relance(s) par email' : null,
+            $count('sms', 'sent') ? $count('sms', 'sent') . ' par SMS' : null,
+            $count('sms', 'no_credit') ? $count('sms', 'no_credit') . ' SMS non envoyé(s) faute de crédits' : null,
+            $count('sms', 'no_phone') ? $count('sms', 'no_phone') . ' invité(s) sans numéro' : null,
+            $count('email', false) + $count('sms', 'failed') ? ($count('email', false) + $count('sms', 'failed')) . ' échec(s)' : null,
+        ]);
+
+        return $parts ? implode(' · ', $parts) . '.' : 'Aucune relance envoyée.';
+    }
+
     private function accessUrlFor(EventRegistration $registration): ?string
     {
         $link = $registration->event?->accessLinks()
@@ -252,8 +343,19 @@ class EventCommunicationService
     private function thankYouMessage(EventRegistration $registration): string
     {
         $event = $registration->event;
-        $name = $registration->checkInDisplayName();
+        $event->loadMissing('organization');
+        $organization = $event->organization;
+        $brand = (($organization?->settings ?? [])['branding']['brand_name'] ?? null) ?: $organization?->name;
 
-        return "Merci {$name} pour votre présence à {$event->titre}. Nous sommes ravis de vous avoir accueilli(e).";
+        // Modèle de la structure (ou modèle proposé), limité à 159 caractères.
+        return \App\Support\SmsText::render(\App\Support\SmsTemplates::for($organization, 'thank_you'), [
+            'structure' => $brand,
+            'prenom' => $registration->prenom ?: $registration->checkInDisplayName(),
+            'nom' => $registration->nom,
+            'evenement' => $event->titre,
+            'date' => $event->date_debut?->format('d/m'),
+            'heure' => $event->heure_debut ? substr($event->heure_debut, 0, 5) : '',
+            'lieu' => $event->lieu,
+        ]);
     }
 }

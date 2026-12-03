@@ -26,6 +26,23 @@ class MediaController extends Controller
         abort(404);
     }
 
+    public function video(string $filename)
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9_-]+\.(mp4|webm|mov)$/', $filename), 404);
+
+        $path = \App\Support\InvitationExperience::videoPath($filename);
+        abort_unless(is_file($path), 404);
+
+        $types = ['mp4' => 'video/mp4', 'webm' => 'video/webm', 'mov' => 'video/quicktime'];
+
+        // BinaryFileResponse gère les requêtes partielles (Range), nécessaires à la lecture vidéo sur iOS.
+        return response()->file($path, [
+            'Content-Type' => $types[strtolower(pathinfo($filename, PATHINFO_EXTENSION))] ?? 'video/mp4',
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+            'Accept-Ranges' => 'bytes',
+        ]);
+    }
+
     public function music(string $filename)
     {
         abort_unless(preg_match('/^[A-Za-z0-9_-]+\.(mp3|m4a|aac|ogg|mp4)$/', $filename), 404);

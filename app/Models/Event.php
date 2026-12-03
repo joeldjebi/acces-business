@@ -164,6 +164,22 @@ class Event extends Model
     }
 
     /**
+     * Événement payant avec un prix : la participation est réglée en ligne avant la confirmation.
+     */
+    public function requiresPayment(): bool
+    {
+        $this->loadMissing('typeTarification');
+
+        return !$this->isFree() && (float) $this->prix > 0;
+    }
+
+    /** Prix du billet en XOF entiers (FineoPay n'accepte pas de décimales). */
+    public function ticketAmount(): int
+    {
+        return (int) ceil((float) $this->prix);
+    }
+
+    /**
      * Vérifie si l'événement est publié
      */
     public function isPublished(): bool
@@ -236,5 +252,11 @@ class Event extends Model
     public function isInvitationOnly(): bool
     {
         return $this->visibilite && $this->visibilite->libelle === 'Sur invitation';
+    }
+
+    /** Scanners (agents d'accueil) autorisés sur cet événement. */
+    public function scanners(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'event_scanner')->withTimestamps();
     }
 }

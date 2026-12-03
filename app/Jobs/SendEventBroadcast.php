@@ -55,7 +55,8 @@ class SendEventBroadcast implements ShouldQueue
                         ? $mailjet->sendEmailWithAttachment($registration->email, $name, $broadcast->subject, $text, $html, $attachmentPath, $broadcast->attachment_name)
                         : $mailjet->sendSimpleEmail($registration->email, $name, $broadcast->subject, $text, $html);
                 } else {
-                    $message = $broadcast->message . ($fileUrl ? "\n{$fileUrl}" : '');
+                    // 1 SMS au maximum (159 caractères GSM-7), le lien du fichier n'est jamais coupé.
+                    $message = \App\Support\SmsText::render($broadcast->message . ($fileUrl ? ' {lien}' : ''), ['lien' => $fileUrl]);
                     $result = $sms->send($registration->telephone, $message);
                 }
 

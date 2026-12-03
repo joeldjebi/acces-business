@@ -16,7 +16,6 @@
     $featuredKey = $planKeys[1] ?? $planKeys[0] ?? null;
     $maxSaving = collect($plans)->map(fn ($p) => $p['monthly_price'] > 0 ? round((1 - $p['yearly_price'] / ($p['monthly_price'] * 12)) * 100) : 0)->max();
     $modalToOpen = old('plan');
-    $operatorIcons = ['orange_money' => 'bi-phone', 'mtn_money' => 'bi-phone', 'moov_money' => 'bi-phone', 'wave' => 'bi-water', 'card' => 'bi-credit-card-2-front', 'bank_transfer' => 'bi-bank'];
     $resources = ['events' => ['Événements', 'bi-calendar2-week'], 'users' => ['Utilisateurs', 'bi-people'], 'invitations' => ['Invitations', 'bi-send']];
 @endphp
 
@@ -71,17 +70,12 @@
     .seg input { opacity: 0; pointer-events: none; position: absolute; }
     .seg label { border-radius: 8px; color: var(--app-ink); cursor: pointer; font-size: .84rem; font-weight: 500; margin: 0; padding: 8px; text-align: center; }
     .seg input:checked + label { background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); color: var(--app-ink); }
-    .ops { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .op { cursor: pointer; margin: 0; position: relative; }
-    .op input { opacity: 0; pointer-events: none; position: absolute; }
-    .op span { align-items: center; border: 1px solid var(--app-field-line); border-radius: 10px; color: var(--app-text); display: flex; flex-direction: column; font-size: .76rem; font-weight: 600; gap: 4px; padding: 10px 6px; text-align: center; transition: border-color .2s, box-shadow .2s; }
-    .op span i { color: var(--app-gold-deep); font-size: 1rem; }
-    .op input:checked + span { border-color: var(--app-gold); box-shadow: 0 0 0 1px var(--app-gold); color: var(--app-ink); }
-    .op input:focus-visible + span { box-shadow: 0 0 0 3px var(--app-gold-soft); }
+    .pay-methods { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pay-methods span { background: var(--app-fill); border-radius: 980px; color: var(--app-ink); font-size: .76rem; font-weight: 500; padding: 4px 10px; }
     .pay-note { align-items: flex-start; color: var(--app-muted); display: flex; font-size: .76rem; gap: 8px; line-height: 1.45; margin-top: 14px; }
 
     @media (max-width: 991.98px) { .current { grid-template-columns: 1fr; } }
-    @media (max-width: 575.98px) { .current-usage { grid-template-columns: 1fr; } .ops { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 575.98px) { .current-usage { grid-template-columns: 1fr; } }
 </style>
 @endpush
 
@@ -181,7 +175,6 @@
                 <form method="POST" action="{{ route('saas.plans.update') }}" class="plan-form" novalidate>
                     @csrf
                     <input type="hidden" name="plan" value="{{ $key }}">
-                    <input type="hidden" name="amount" value="{{ SaasPlans::price($plan, $selectedCycle) }}" data-amount>
                     <div class="pay-head">
                         <div>
                             <small>{{ $currentPlan === $key ? 'Renouvellement' : 'Souscription' }}</small>
@@ -203,27 +196,13 @@
                             </div>
                         </div>
                         <div class="pay-total"><span>Montant à régler</span><strong data-amount-label>{{ SaasPlans::formatPrice(SaasPlans::price($plan, $selectedCycle), $plan['currency']) }}</strong></div>
-                        <div class="mb-3">
-                            <span class="form-label d-block">Moyen de paiement</span>
-                            <div class="ops">
-                                @foreach($paymentOperators as $operatorKey => $operatorLabel)
-                                    <label class="op">
-                                        <input type="radio" name="payment_operator" value="{{ $operatorKey }}" @checked($modalToOpen === $key && old('payment_operator') === $operatorKey) required>
-                                        <span><i class="bi {{ $operatorIcons[$operatorKey] ?? 'bi-wallet2' }}"></i>{{ $operatorLabel }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                            @if($planErrors->has('payment_operator'))<div class="invalid-feedback d-block">{{ $planErrors->first('payment_operator') }}</div>@endif
+                        <div class="pay-methods" aria-label="Moyens de paiement acceptés">
+                            <span>Orange Money</span><span>MTN Money</span><span>Moov Money</span><span>Wave</span>
                         </div>
-                        <div class="mb-1">
-                            <label class="form-label" for="phone-{{ $key }}">Numéro ou référence de paiement</label>
-                            <input @class(['form-control', 'is-invalid' => $planErrors->has('payment_phone')]) id="phone-{{ $key }}" name="payment_phone" value="{{ $modalToOpen === $key ? old('payment_phone') : '' }}" placeholder="+225 07 00 00 00 00" inputmode="tel" required>
-                            @if($planErrors->has('payment_phone'))<div class="invalid-feedback">{{ $planErrors->first('payment_phone') }}</div>@endif
-                        </div>
-                        <div class="pay-note"><i class="bi bi-info-circle"></i><span>Le règlement est enregistré manuellement : aucune somme n’est débitée automatiquement depuis cette page. L’opération apparaîtra dans votre historique de facturation.</span></div>
+                        <div class="pay-note"><i class="bi bi-lock"></i><span>Vous allez être redirigé vers la page de paiement sécurisée FineoPay. Votre forfait est activé dès la confirmation du paiement.</span></div>
                         <div class="d-flex gap-2 mt-4">
                             <button type="button" class="ui-btn ui-btn-soft" data-bs-dismiss="modal">Annuler</button>
-                            <button type="submit" class="ui-btn ui-btn-primary flex-fill"><i class="bi bi-check2-circle"></i>Valider le forfait</button>
+                            <button type="submit" class="ui-btn ui-btn-primary flex-fill"><i class="bi bi-lock"></i>Payer <span data-amount-button>{{ SaasPlans::formatPrice(SaasPlans::price($plan, $selectedCycle), $plan['currency']) }}</span></button>
                         </div>
                     </div>
                 </form>
@@ -236,24 +215,12 @@
 <script>
     (() => {
         document.querySelectorAll('.plan-form').forEach((form) => {
-            const amount = form.querySelector('[data-amount]');
-            const label = form.querySelector('[data-amount-label]');
+            const labels = form.querySelectorAll('[data-amount-label], [data-amount-button]');
             form.querySelectorAll('input[name="billing_cycle"]').forEach((input) => input.addEventListener('change', () => {
-                amount.value = input.dataset.price;
-                label.textContent = input.dataset.label;
+                labels.forEach((el) => { el.textContent = input.dataset.label; });
             }));
-            form.addEventListener('submit', (event) => {
-                const phone = form.querySelector('[name="payment_phone"]');
-                const operator = form.querySelector('[name="payment_operator"]:checked');
-                phone.classList.toggle('is-invalid', !phone.value.trim());
-                if (!operator || !phone.value.trim()) {
-                    event.preventDefault();
-                    form.querySelector('.ops').classList.toggle('text-danger', !operator);
-                    (!operator ? form.querySelector('.ops input') : phone).focus();
-                    return;
-                }
-                form.querySelector('[type="submit"]').disabled = true;
-            });
+            // Évite un double envoi pendant la redirection vers FineoPay.
+            form.addEventListener('submit', () => { form.querySelector('[type="submit"]').disabled = true; });
         });
 
         // Monthly / yearly toggle on the plan cards (display only; the cycle is confirmed in the modal).

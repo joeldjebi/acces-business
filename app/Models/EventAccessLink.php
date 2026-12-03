@@ -21,6 +21,10 @@ class EventAccessLink extends Model
         'entreprise',
         'fonction',
         'token_unique',
+        'short_code',
+        'sms_status',
+        'sms_sent_at',
+        'sms_ticket',
         'envoye_par',
         'envoye_le',
         'utilise_le',
@@ -33,6 +37,7 @@ class EventAccessLink extends Model
         'est_utilise' => 'boolean',
         'envoye_le' => 'datetime',
         'utilise_le' => 'datetime',
+        'sms_sent_at' => 'datetime',
         'last_reminder_sent_at' => 'datetime',
     ];
 
@@ -46,6 +51,12 @@ class EventAccessLink extends Model
         static::creating(function ($link) {
             if (empty($link->token_unique)) {
                 $link->token_unique = Str::random(32);
+            }
+            if (empty($link->short_code)) {
+                do {
+                    $code = Str::random(8);
+                } while (static::where('short_code', $code)->exists());
+                $link->short_code = $code;
             }
             if (empty($link->envoye_le)) {
                 $link->envoye_le = now();
@@ -97,5 +108,13 @@ class EventAccessLink extends Model
             'event' => $this->event_id,
             'token' => $this->token_unique,
         ]);
+    }
+
+    /**
+     * Lien court pour les SMS (redirige vers le lien d'accès complet).
+     */
+    public function getShortUrlAttribute(): string
+    {
+        return $this->short_code ? route('invitation.short', $this->short_code) : $this->access_url;
     }
 }

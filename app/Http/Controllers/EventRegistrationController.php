@@ -257,6 +257,23 @@ class EventRegistrationController extends Controller
             ]
         );
 
+        // Événement payant : la réponse n'est enregistrée qu'après le paiement du billet.
+        if ($event->requiresPayment() && $validated['reponse'] !== 'absent' && $registration->payment_status !== 'paid') {
+            return $this->startTicketPayment($request, $event, $registration, $validated);
+        }
+
+        return $this->applyResponse($request, $event, $registration, $validated, $verifiedEmail);
+    }
+
+    /**
+     * Enregistre la réponse de l'invité et déclenche les envois (carte, lien du représentant).
+     * Appelée directement, ou après confirmation du paiement pour un événement payant.
+     */
+    public function applyResponse(Request $request, Event $event, EventRegistration $registration, array $validated, string $verifiedEmail)
+    {
+        $emailSent = false;
+        $representativeEmailSent = false;
+
         // Mettre à jour les informations si nécessaire
         $registration->update([
             'nom' => $validated['nom'],
@@ -369,6 +386,133 @@ class EventRegistrationController extends Controller
         return redirect()->route('events.response-confirmation', $event)
             ->with($flashKey, $message)
             ->with('registration_email', $verifiedEmail);
+    }
+
+    /**
+     * Événement payant : enregistre le choix de l'invité puis l'envoie payer son billet sur FineoPay.
+     */
+    private function startTicketPayment(Request $request, Event $event, EventRegistration $registration, array $validated)
+    {
+        $event->loadMissing('devise');
+        if ($event->devise && strtoupper((string) $event->devise->libelle) !== 'XOF') {
+            return back()->withInput()->with('error', 'Le paiement en ligne n’est pas disponible pour cet événement. Contactez l’organisateur.');
+        }
+
+        $reference = 'TKT-' . now()->format('ymdHis') . '-' . Str::upper(Str::random(6));
+        $registration->update([
+            'nom' => $validated['nom'],
+            'prenom' => $validated['prenom'],
+            'telephone' => $validated['telephone'] ?? null,
+            'entreprise' => $validated['entreprise'] ?? null,
+            'fonction' => $validated['fonction'] ?? null,
+            'payment_status' => 'pending',
+            'payment_amount' => $event->ticketAmount(),
+            'payment_reference' => $reference,
+            // Réponse appliquée une fois le paiement confirmé.
+            'pending_response' => $validated + ['verified_email' => $registration->email],
+        ]);
+
+        $this->activityLogger->log(
+            $registration,
+            'payment_started',
+            'Paiement du billet démarré',
+            'Montant : ' . number_format($event->ticketAmount(), 0, ',', ' ') . ' XOF.',
+            ['reference' => $reference, 'response' => $validated['reponse']],
+            $request,
+            'guest'
+        );
+
+        $url = app(\App\Services\FineopayService::class)->createCheckoutLink(
+            Str::limit($event->titre, 60) . ' · Billet · ' . trim($validated['prenom'] . ' ' . $validated['nom']),
+            $event->ticketAmount(),
+            $reference,
+            route('fineopay.callback', ['token' => config('services.fineopay.callback_token')]),
+            route('events.ticket.return', [$event, $reference])
+        );
+
+        if (!$url) {
+            $registration->update(['payment_status' => 'failed']);
+
+            return back()->withInput()->with('error', 'Le paiement en ligne est momentanément indisponible. Réessayez dans quelques instants.');
+        }
+
+        return redirect()->away($url);
+    }
+
+    /**
+     * Retour de l'invité après le paiement du billet.
+     */
+    public function ticketPaymentReturn(Request $request, Event $event, string $reference)
+    {
+        $registration = EventRegistration::where('event_id', $event->id)->where('payment_reference', $reference)->firstOrFail();
+        [$status, $justPaid] = $this->confirmTicketPayment($registration, $request->query('reference'), $request);
+
+        if ($justPaid) {
+            $pending = $registration->fresh()->pending_response ?? [];
+
+            return $this->applyResponse($request, $event, $registration->fresh(), $pending, $pending['verified_email'] ?? $registration->email);
+        }
+
+        if ($status === 'paid') {
+            // Déjà confirmé par la notification FineoPay.
+            $registration->refresh();
+            $redirect = redirect()->route('events.response-confirmation', $event)->with('success', 'Paiement confirmé. Votre réponse est enregistrée.')->with('registration_email', $registration->email);
+
+            return $registration->carte_envoyee ? $redirect->with('invitation_token', $registration->token_unique) : $redirect;
+        }
+
+        $access = EventAccessLink::where('event_id', $event->id)->where('email_destinataire', $registration->email)->latest()->first();
+        $back = $access ? redirect()->route('events.access', ['event' => $event, 'token' => $access->token_unique]) : redirect()->route('events.response-confirmation', $event);
+
+        return $status === 'failed'
+            ? $back->with('error', 'Le paiement n’a pas abouti. Votre réponse n’a pas été enregistrée ; vous pouvez réessayer.')
+            : redirect()->route('events.response-confirmation', $event)->with('warning', 'Votre paiement est en cours de vérification. Votre réponse sera enregistrée dès sa confirmation.');
+    }
+
+    /**
+     * Vérifie la transaction FineoPay du billet. Renvoie [statut, vient_d_être_payé].
+     */
+    public function confirmTicketPayment(EventRegistration $registration, ?string $transactionReference, Request $request): array
+    {
+        if ($registration->payment_status === 'paid' || !$transactionReference) {
+            return [$registration->payment_status, false];
+        }
+
+        $transaction = app(\App\Services\FineopayService::class)->transaction($transactionReference);
+        // La transaction doit concerner ce billet (référence présente dans l'URL de retour) et couvrir son montant.
+        if (!$transaction || !str_contains((string) data_get($transaction, 'payLink.redirectUrl', ''), (string) $registration->payment_reference)) {
+            return [$registration->payment_status, false];
+        }
+
+        $status = strtolower((string) ($transaction['status'] ?? ''));
+
+        return DB::transaction(function () use ($registration, $transaction, $transactionReference, $status, $request) {
+            $registration = EventRegistration::whereKey($registration->id)->lockForUpdate()->first();
+            if ($registration->payment_status === 'paid') {
+                return ['paid', false];
+            }
+
+            if ($status === 'failed') {
+                $registration->update(['payment_status' => 'failed', 'payment_transaction' => $transactionReference]);
+                $this->activityLogger->log($registration, 'payment_failed', 'Paiement du billet échoué', null, ['transaction' => $transactionReference], $request, 'system');
+
+                return ['failed', false];
+            }
+
+            if ($status !== 'success' || (int) ($transaction['amount'] ?? 0) < (int) $registration->payment_amount) {
+                return [$registration->payment_status, false];
+            }
+
+            $registration->update([
+                'payment_status' => 'paid',
+                'payment_transaction' => $transactionReference,
+                'payment_channel' => $transaction['canal'] ?? null,
+                'paid_at' => now(),
+            ]);
+            $this->activityLogger->log($registration, 'payment_succeeded', 'Billet payé', 'Paiement de ' . number_format((int) $registration->payment_amount, 0, ',', ' ') . ' XOF confirmé.', ['transaction' => $transactionReference, 'canal' => $transaction['canal'] ?? null], $request, 'system');
+
+            return ['paid', true];
+        });
     }
 
     /**
@@ -610,6 +754,22 @@ class EventRegistrationController extends Controller
             );
         }
 
+        // SMS : on n'empêche pas l'envoi faute de crédits ; on prévient, puis on envoie aux premiers destinataires.
+        $partialNotice = null;
+        if ($validated['channel'] === 'sms') {
+            $available = \App\Support\SmsCredits::remaining($event->organization);
+            if ($available < 1) {
+                return back()->withInput()->with('error', 'Vous n’avez plus de crédits SMS. Rechargez-les pour envoyer cette campagne par SMS.');
+            }
+            if (count($recipientIds) > $available) {
+                if (!$request->boolean('confirm_partial')) {
+                    return back()->withInput()->with('sms_partial', ['wanted' => count($recipientIds), 'available' => $available]);
+                }
+                $partialNotice = (count($recipientIds) - $available) . ' destinataire(s) n’ont pas reçu le SMS faute de crédits.';
+                $recipientIds = array_slice($recipientIds, 0, $available);
+            }
+        }
+
         try {
             $broadcast = DB::transaction(function () use ($event, $validated, $recipientIds, $attachmentPath, $attachmentName, $attachmentMime, $attachmentToken) {
                 if ($validated['channel'] === 'sms') {
@@ -619,7 +779,7 @@ class EventRegistrationController extends Controller
                         ->first();
 
                     if (!$balance || $balance->remaining < count($recipientIds)) {
-                        throw new \RuntimeException('Crédits SMS insuffisants pour les ' . count($recipientIds) . ' destinataires sélectionnés.');
+                        throw new \RuntimeException('Le solde de crédits SMS a changé entre-temps. Réessayez.');
                     }
 
                     $balance->increment('used', count($recipientIds));
@@ -652,7 +812,7 @@ class EventRegistrationController extends Controller
 
         SendEventBroadcast::dispatch($broadcast->id);
 
-        return back()->with('success', 'Campagne créée pour ' . count($recipientIds) . ' destinataire(s). L’envoi est traité en arrière-plan.');
+        return back()->with($partialNotice ? 'warning' : 'success', 'Campagne créée pour ' . count($recipientIds) . ' destinataire(s). L’envoi est traité en arrière-plan.' . ($partialNotice ? ' ' . $partialNotice : ''));
     }
 
     public function downloadCommunicationAttachment(string $token)
@@ -796,15 +956,22 @@ class EventRegistrationController extends Controller
             return back()->with('warning', 'Aucun invité à relancer : tout le monde a répondu, ou une relance a déjà été envoyée il y a moins de 24 h.');
         }
 
-        $sent = $registrations->filter(fn ($registration) => $this->eventCommunicationService->sendReminder($registration, $request))->count()
-            + $links->filter(fn ($link) => $this->eventCommunicationService->sendLinkReminder($link))->count();
-        $failed = $eligible - $sent;
+        // Canal choisi au clic, sinon celui réglé par la structure. Les SMS partent dans la limite des crédits.
+        $channel = in_array($request->input('channel'), ['email', 'sms', 'both'], true)
+            ? $request->input('channel')
+            : (($event->organization->settings ?? [])['response_reminders']['channel'] ?? 'email');
 
-        if ($sent === 0) {
-            return back()->with('error', 'Les relances n’ont pas pu être envoyées. Réessayez plus tard.');
+        $results = $registrations->toBase()->map(fn ($registration) => $this->eventCommunicationService->remind($registration, $channel, $request))
+            ->merge($links->toBase()->map(fn ($link) => $this->eventCommunicationService->remind($link, $channel, $request)))
+            ->all();
+        $anySent = collect($results)->contains(fn ($r) => $r['email'] === true || $r['sms'] === 'sent');
+        $allSent = collect($results)->every(fn ($r) => $r['email'] !== false && in_array($r['sms'], [null, 'sent'], true));
+
+        if (!$anySent) {
+            return back()->with('error', 'Aucune relance n’a pu être envoyée. ' . EventCommunicationService::reminderSummary($results));
         }
 
-        return back()->with('success', "{$sent} relance(s) envoyée(s)" . ($failed ? ", {$failed} échec(s)." : '.'));
+        return back()->with($allSent ? 'success' : 'warning', EventCommunicationService::reminderSummary($results));
     }
 
     public function sendThankYouSms(Request $request, Event $event)
@@ -872,12 +1039,12 @@ class EventRegistrationController extends Controller
                 $registration,
                 'checkin_rejected',
                 'Check-in refusé',
-                'La réponse de l’invité ne permet pas l’entrée.',
+                $registration->hasSettledPayment() ? 'La réponse de l’invité ne permet pas l’entrée.' : 'Le billet de cet invité n’est pas payé.',
                 ['status' => $registration->statut_reponse, 'representative_status' => $registration->representant_statut],
                 $request
             );
 
-            return back()->with('error', 'Ce participant n’est pas éligible au check-in.');
+            return back()->with('error', $registration->hasSettledPayment() ? 'Ce participant n’est pas éligible au check-in.' : 'Entrée refusée : le billet de ce participant n’est pas payé.');
         }
 
         if ($registration->checked_in_at) {
@@ -916,6 +1083,11 @@ class EventRegistrationController extends Controller
 
     private function isCheckInEligible(EventRegistration $registration): bool
     {
+        // Événement payant : pas d'entrée sans billet réglé.
+        if (!$registration->hasSettledPayment()) {
+            return false;
+        }
+
         return in_array($registration->statut_reponse, ['present', 'peut_etre'], true)
             || ($registration->statut_reponse === 'represente' && $registration->representant_statut === 'confirme');
     }

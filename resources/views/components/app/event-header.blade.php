@@ -14,6 +14,7 @@
         ['key' => 'registrations', 'route' => 'events.registrations', 'icon' => 'bi-people', 'label' => 'Inscriptions', 'manage' => true, 'count' => fn () => $event->registrations()->count()],
         ['key' => 'confirmed-attendees', 'route' => 'events.confirmed-attendees', 'icon' => 'bi-person-check', 'label' => 'Présences', 'manage' => true],
         ['key' => 'check-in', 'route' => 'events.check-in', 'icon' => 'bi-qr-code-scan', 'label' => 'Check-in', 'manage' => true],
+        ['key' => 'scanners', 'route' => 'events.scanners', 'icon' => 'bi-person-badge', 'label' => 'Accueil', 'manage' => true, 'count' => fn () => $event->scanners()->count()],
     ])->filter(fn ($tab) => !$tab['manage'] || $canManageAccess);
 @endphp
 

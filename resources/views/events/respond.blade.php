@@ -16,6 +16,16 @@
         'absent' => ['icon' => 'bi-x-lg', 'tone' => 'red', 'title' => 'Je ne pourrai pas venir', 'text' => 'Je décline l’invitation.', 'cta' => 'Envoyer ma réponse', 'hint' => 'L’organisateur sera informé de votre absence.'],
         'represente' => ['icon' => 'bi-person-badge', 'tone' => 'gold', 'title' => 'Me faire représenter', 'text' => 'Une personne viendra à ma place.', 'cta' => 'Désigner mon représentant', 'hint' => 'Votre représentant recevra un lien pour confirmer sa venue.'],
     ];
+    // Événement payant : le billet est réglé avant l'enregistrement de la réponse (sauf « absent » ou billet déjà payé).
+    $ticketPaid = \App\Models\EventRegistration::where('event_id', $event->id)->where('email', $verifiedEmail)->where('payment_status', 'paid')->exists();
+    $needsPayment = $event->requiresPayment() && !$ticketPaid;
+    $ticketPrice = number_format($event->ticketAmount(), 0, ',', ' ') . ' XOF';
+    if ($needsPayment) {
+        foreach (['present', 'peut_etre', 'represente'] as $paidChoice) {
+            $choices[$paidChoice]['cta'] = 'Payer ' . $ticketPrice . ' et confirmer';
+            $choices[$paidChoice]['hint'] = 'Paiement sécurisé FineoPay : Orange Money, MTN, Moov ou Wave. Votre réponse est enregistrée après le paiement.';
+        }
+    }
 @endphp
 
 @push('styles')
@@ -147,6 +157,9 @@
                 @endif
                 @if($time($event->heure_debut))
                     <div class="invite-fact"><i class="bi bi-clock"></i><div>{{ $time($event->heure_debut) }}{{ $time($event->heure_fin) ? ' – ' . $time($event->heure_fin) : '' }}</div></div>
+                @endif
+                @if($event->requiresPayment())
+                    <div class="invite-fact"><i class="bi bi-ticket-perforated"></i><div>{{ $ticketPrice }}<small>{{ $ticketPaid ? 'Billet déjà payé' : 'Billet à régler en ligne' }}</small></div></div>
                 @endif
                 @if($event->lieu || $event->ville)
                     <div class="invite-fact"><i class="bi bi-geo-alt"></i><div>{{ $event->lieu ?: $event->ville }}@if($event->lieu && $event->ville)<small>{{ $event->ville }}{{ $event->pays ? ', ' . $event->pays : '' }}</small>@endif</div></div>

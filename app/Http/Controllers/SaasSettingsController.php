@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BillingInvoice;
 use App\Models\CommunicationCreditBalance;
 use App\Models\CommunicationPackage;
+use App\Services\BillingPaymentService;
 use App\Support\InvitationExperience;
 use App\Support\SaasPlans;
 use App\Support\SaasUsage;
@@ -27,24 +28,19 @@ class SaasSettingsController extends Controller
             'organization' => $organization,
             'plans' => SaasPlans::all(),
             'cycle' => $cycle,
-            'paymentOperators' => $this->paymentOperators(),
             'quota' => SaasUsage::forOrganization($organization),
         ]);
     }
 
-    public function updatePlan(Request $request)
+    public function updatePlan(Request $request, BillingPaymentService $payments)
     {
         $validated = $request->validate([
             'plan' => ['required', Rule::in(SaasPlans::keys())],
             'billing_cycle' => ['required', Rule::in(['monthly', 'yearly'])],
-            'payment_operator' => ['required', Rule::in(array_keys($this->paymentOperators()))],
-            'payment_phone' => ['required', 'string', 'max:30'],
-            'amount' => ['required', 'integer', 'min:1'],
         ]);
 
         $organization = auth()->user()->organization;
         $plan = SaasPlans::get($validated['plan']);
-        $expectedAmount = SaasPlans::price($plan, $validated['billing_cycle']);
 
         if (!SaasUsage::planCanCoverCurrentUsage($organization, $plan)) {
             return back()
@@ -52,59 +48,18 @@ class SaasSettingsController extends Controller
                 ->withInput();
         }
 
-        if ((int) $validated['amount'] !== $expectedAmount) {
-            return back()
-                ->withErrors(['amount' => 'Le montant validé doit correspondre au prix du plan sélectionné.'])
-                ->withInput();
+        if (($plan['currency'] ?? 'XOF') !== 'XOF') {
+            return back()->withErrors(['plan' => 'Ce forfait ne peut pas être réglé en ligne pour le moment.'])->withInput();
         }
 
-        $settings = $organization->settings ?? [];
-        $settings['billing_cycle'] = $validated['billing_cycle'];
-        $isRenewal = $organization->plan === $validated['plan'];
+        // Le montant est toujours recalculé côté serveur à partir du forfait choisi.
+        $payment = $payments->startSubscription($organization, $validated['plan'], $validated['billing_cycle']);
 
-        $startsAt = $organization->subscription_ends_at && $organization->subscription_ends_at->isFuture()
-            ? $organization->subscription_ends_at->copy()
-            : now();
+        if (!$payment['url']) {
+            return back()->withErrors(['plan' => 'Le paiement en ligne est momentanément indisponible. Réessayez dans quelques instants.'])->withInput();
+        }
 
-        $endsAt = $validated['billing_cycle'] === 'yearly'
-            ? $startsAt->copy()->addYear()
-            : $startsAt->copy()->addMonth();
-
-        $organization->update([
-            'plan' => $validated['plan'],
-            'status' => 'active',
-            'subscription_ends_at' => $endsAt,
-            'settings' => $settings,
-        ]);
-
-        $operators = $this->paymentOperators();
-
-        BillingInvoice::create([
-            'organization_id' => $organization->id,
-            'reference' => 'SUB-' . now()->format('YmdHis') . '-' . $organization->id,
-            'description' => ($isRenewal ? 'Renouvellement ' : 'Souscription ') . $plan['name'] . ' - cycle ' . ($validated['billing_cycle'] === 'yearly' ? 'annuel' : 'mensuel'),
-            'amount' => $expectedAmount,
-            'currency' => $plan['currency'],
-            'status' => 'paid',
-            'period_start' => $startsAt->toDateString(),
-            'period_end' => $endsAt->toDateString(),
-            'due_at' => now(),
-            'paid_at' => now(),
-            'metadata' => [
-                'type' => 'subscription',
-                'plan' => $validated['plan'],
-                'plan_name' => $plan['name'],
-                'billing_cycle' => $validated['billing_cycle'],
-                'payment_operator' => $validated['payment_operator'],
-                'payment_operator_label' => $operators[$validated['payment_operator']],
-                'payment_phone' => $validated['payment_phone'],
-                'amount_confirmed' => (int) $validated['amount'],
-                'action' => $isRenewal ? 'renewal' : 'subscription',
-            ],
-        ]);
-
-        return redirect()->route('saas.billing')
-            ->with('success', 'Abonnement validé. Le paiement a été ajouté à votre historique.');
+        return redirect()->away($payment['url']);
     }
 
     public function billing()
@@ -140,9 +95,21 @@ class SaasSettingsController extends Controller
                 ->latest()
                 ->take(10)
                 ->get(),
-            'paymentOperators' => $this->paymentOperators(),
             'channels' => $this->communicationChannels(),
             'reminderSettings' => $settings['response_reminders'] ?? [],
+            // Modèles SMS : celui de la structure ou le modèle proposé, avec des valeurs d'exemple pour l'aperçu.
+            'smsTemplates' => collect(\App\Support\SmsTemplates::TYPES)->map(fn ($type, $key) => [
+                'label' => $type['label'],
+                'default' => $type['default'],
+                'current' => \App\Support\SmsTemplates::for($organization, $key),
+                'customized' => \App\Support\SmsTemplates::isCustomized($organization, $key),
+            ])->all(),
+            'smsSample' => [
+                'structure' => ($settings['branding']['brand_name'] ?? null) ?: $organization->name,
+                'prenom' => 'Marie', 'nom' => 'Koffi', 'evenement' => 'Gala annuel des partenaires',
+                'date' => now()->addDays(10)->format('d/m'), 'heure' => '19:00', 'lieu' => 'Hôtel Ivoire',
+                'lien' => route('invitation.short', 'Ab3xK9mQ'), 'telephone' => '0700000000', 'mot_de_passe' => 'K7m2Qx9p',
+            ],
         ]);
     }
 
@@ -151,6 +118,7 @@ class SaasSettingsController extends Controller
         $validated = $request->validate([
             'enabled' => ['nullable', 'boolean'],
             'time' => ['required', 'date_format:H:i'],
+            'channel' => ['nullable', Rule::in(['email', 'sms', 'both'])],
         ]);
 
         $organization = auth()->user()->organization;
@@ -158,6 +126,7 @@ class SaasSettingsController extends Controller
         $settings['response_reminders'] = [
             'enabled' => $request->boolean('enabled'),
             'time' => $validated['time'] ?: '08:00',
+            'channel' => $validated['channel'] ?? 'email',
         ];
 
         $organization->update(['settings' => $settings]);
@@ -165,13 +134,27 @@ class SaasSettingsController extends Controller
         return back()->with('success', 'Planification des relances mise à jour.');
     }
 
-    public function purchaseCommunicationCredits(Request $request)
+    /** Enregistre un modèle SMS de la structure (ou revient au modèle proposé). */
+    public function updateSmsTemplate(Request $request)
+    {
+        $validated = $request->validate([
+            'type' => ['required', Rule::in(array_keys(\App\Support\SmsTemplates::TYPES))],
+            'template' => 'nullable|string|max:480',
+            'reset' => 'nullable|boolean',
+        ]);
+
+        \App\Support\SmsTemplates::save(auth()->user()->organization, $validated['type'], $request->boolean('reset') ? null : ($validated['template'] ?? null));
+
+        return redirect()->to(route('saas.communications') . '#sms-templates')->with('success', $request->boolean('reset')
+            ? 'Modèle « ' . \App\Support\SmsTemplates::TYPES[$validated['type']]['label'] . ' » remis au modèle proposé.'
+            : 'Modèle « ' . \App\Support\SmsTemplates::TYPES[$validated['type']]['label'] . ' » enregistré.');
+    }
+
+    public function purchaseCommunicationCredits(Request $request, BillingPaymentService $payments)
     {
         $validated = $request->validate([
             'package_id' => ['required', Rule::exists('communication_packages', 'id')->where(fn ($query) => $query->where('is_active', true))],
             'quantity' => 'required|integer|min:1',
-            'payment_operator' => ['required', Rule::in(array_keys($this->paymentOperators()))],
-            'payment_phone' => ['required', 'string', 'max:30'],
         ]);
 
         $organization = auth()->user()->organization;
@@ -184,39 +167,17 @@ class SaasSettingsController extends Controller
                 ->withInput();
         }
 
-        $amount = $quantity * $package->unit_price;
-        $operators = $this->paymentOperators();
+        if ($package->currency !== 'XOF') {
+            return back()->withErrors(['package_id' => 'Ce package ne peut pas être réglé en ligne pour le moment.'])->withInput();
+        }
 
-        $balance = CommunicationCreditBalance::firstOrCreate(
-            ['organization_id' => $organization->id, 'channel' => $package->channel],
-            ['purchased' => 0, 'used' => 0]
-        );
+        $payment = $payments->startCredits($organization, $package, $quantity, $this->communicationChannels()[$package->channel] ?? strtoupper($package->channel));
 
-        $balance->increment('purchased', $quantity);
+        if (!$payment['url']) {
+            return back()->withErrors(['package_id' => 'Le paiement en ligne est momentanément indisponible. Réessayez dans quelques instants.'])->withInput();
+        }
 
-        BillingInvoice::create([
-            'organization_id' => $organization->id,
-            'reference' => 'MSG-' . now()->format('YmdHis') . '-' . $organization->id,
-            'description' => 'Achat crédits ' . ($this->communicationChannels()[$package->channel] ?? strtoupper($package->channel)),
-            'amount' => $amount,
-            'currency' => $package->currency,
-            'status' => 'paid',
-            'due_at' => now(),
-            'paid_at' => now(),
-            'metadata' => [
-                'type' => 'communication_credits',
-                'package_id' => $package->id,
-                'package_name' => $package->name,
-                'channel' => $package->channel,
-                'quantity' => $quantity,
-                'unit_price' => $package->unit_price,
-                'payment_operator' => $validated['payment_operator'],
-                'payment_operator_label' => $operators[$validated['payment_operator']],
-                'payment_phone' => $validated['payment_phone'],
-            ],
-        ]);
-
-        return back()->with('success', number_format($quantity, 0, ',', ' ') . ' crédit(s) ajouté(s).');
+        return redirect()->away($payment['url']);
     }
 
     public function updateBilling(Request $request)
@@ -394,17 +355,6 @@ class SaasSettingsController extends Controller
         Storage::disk('public')->delete($path);
     }
 
-    private function paymentOperators(): array
-    {
-        return [
-            'orange_money' => 'Orange Money',
-            'mtn_money' => 'MTN Money',
-            'moov_money' => 'Moov Money',
-            'wave' => 'Wave',
-            'card' => 'Carte bancaire',
-            'bank_transfer' => 'Virement bancaire',
-        ];
-    }
 
     private function communicationChannels(): array
     {

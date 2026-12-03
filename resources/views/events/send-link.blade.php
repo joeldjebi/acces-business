@@ -15,7 +15,9 @@
     // Nouvelles invitations possibles : le plus petit des deux plafonds (places de l'événement, quota du forfait)
     $canInviteNew = collect([$places['remaining'], $remainingInvitations])->filter(fn ($v) => $v !== null)->min();
     $statusFilters = ['' => 'Tous', 'envoye' => 'Envoyés', 'utilise' => 'Utilisés'];
-    $hasFilters = collect(request()->only(['search', 'statut', 'date_from', 'date_to']))->filter()->isNotEmpty();
+    $hasFilters = collect(request()->only(['search', 'statut', 'date_from', 'date_to', 'sms']))->filter()->isNotEmpty();
+    $smsLabels = ['sent' => ['SMS envoyé', 'success'], 'failed' => ['SMS en échec', 'danger'], 'no_credit' => ['SMS en attente de crédits', 'warning'], 'no_phone' => ['Sans numéro', '']];
+    $oldChannel = old('channel', 'email');
     $approvals = collect([
         !empty($cardDesign['allow_organization_logo'])
             ? ['ok' => true, 'icon' => 'bi-check2-circle', 'text' => 'Logo de l’organisation autorisé']
@@ -92,6 +94,23 @@
         .links-table td.col-status { grid-column: 2; grid-row: 1; text-align: right; }
         .links-table td.col-hide { display: none; }
     }
+    /* Canal d'envoi et éditeur SMS */
+    .channel-seg { background: var(--app-fill); border-radius: 10px; display: grid; gap: 2px; grid-template-columns: repeat(3, 1fr); padding: 2px; }
+    .channel-seg input { opacity: 0; pointer-events: none; position: absolute; }
+    .channel-seg label { border-radius: 8px; color: var(--app-ink); cursor: pointer; font-size: .84rem; font-weight: 500; margin: 0; padding: 7px; text-align: center; }
+    .channel-seg input:checked + label { background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .12), 0 3px 1px rgba(0, 0, 0, .04); }
+    .channel-seg input:disabled + label { cursor: not-allowed; opacity: .4; }
+    .sms-panel { background: var(--app-soft); border-radius: 14px; margin-top: 14px; padding: 14px 16px; }
+    .sms-panel[hidden] { display: none; }
+    .sms-head { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 8px; }
+    .sms-vars { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+    .sms-vars button { background: #fff; border: 1px solid var(--app-line); border-radius: 980px; color: var(--app-blue); font-size: .72rem; padding: 2px 9px; }
+    .sms-preview { background: #fff; border-radius: 18px 18px 18px 4px; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); color: var(--app-ink); font-size: .86rem; line-height: 1.4; margin-top: 10px; padding: 10px 13px; white-space: pre-wrap; word-break: break-word; }
+    .sms-count { font-size: .78rem; font-variant-numeric: tabular-nums; }
+    .sms-count.is-over { color: var(--app-orange); }
+    .bulk-bar { align-items: center; background: var(--app-gold-soft); border-radius: 12px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; margin: 0 24px 12px; padding: 8px 12px; }
+    .bulk-bar[hidden] { display: none; }
+    .links-table .col-check { width: 36px; }
 </style>
 @endpush
 
@@ -115,8 +134,9 @@
                 </div>
                 <nav class="status-tabs" aria-label="Filtrer par statut">
                     @foreach($statusFilters as $value => $label)
-                        <a href="{{ route('events.send-link', array_merge([$event], array_filter(array_merge(request()->except(['statut', 'page']), ['statut' => $value])))) }}" @class(['is-active' => (string) request('statut', '') === (string) $value])>{{ $label }}</a>
+                        <a href="{{ route('events.send-link', array_merge([$event], array_filter(array_merge(request()->except(['statut', 'page', 'sms']), ['statut' => $value])))) }}" @class(['is-active' => !request('sms') && (string) request('statut', '') === (string) $value])>{{ $label }}</a>
                     @endforeach
+                    <a href="{{ route('events.send-link', [$event, 'sms' => 'missing']) }}" @class(['is-active' => request('sms') === 'missing'])>SMS non reçus</a>
                 </nav>
             </div>
             <form method="GET" action="{{ route('events.send-link', $event) }}" class="ui-toolbar px-4 pb-3">
@@ -132,13 +152,21 @@
             </form>
 
             @if($links->count() > 0)
+                {{-- Envoi groupé du SMS aux invités sélectionnés (ex. après une recharge de crédits) --}}
+                <form method="POST" action="{{ route('events.send-link.sms', $event) }}" id="smsBulkForm" class="bulk-bar" hidden
+                      data-confirm-title="Envoyer le SMS d’invitation ?" data-confirm="Chaque SMS envoyé consomme 1 crédit. Crédits disponibles : {{ $smsCredits }}." data-confirm-button="Envoyer" data-confirm-tone="primary">
+                    @csrf
+                    <span class="small"><strong data-bulk-count>0</strong> invité(s) sélectionné(s) · {{ number_format($smsCredits, 0, ',', ' ') }} crédit(s) SMS</span>
+                    <button type="submit" class="ui-btn ui-btn-primary ui-btn-sm" @disabled($smsCredits < 1)><i class="bi bi-chat-dots"></i>{{ $smsCredits < 1 ? 'Crédits SMS épuisés' : 'Envoyer le SMS' }}</button>
+                </form>
                 <div class="table-responsive">
                     <table class="ui-table links-table">
-                        <thead><tr><th>Invité</th><th class="col-fn">Fonction</th><th>Envoyé le</th><th>Statut</th><th class="text-end">Actions</th></tr></thead>
+                        <thead><tr><th class="col-check"><input type="checkbox" class="form-check-input" data-check-all aria-label="Tout sélectionner"></th><th>Invité</th><th class="col-fn">Fonction</th><th>Envoyé le</th><th>Statut</th><th class="text-end">Actions</th></tr></thead>
                         <tbody>
                             @foreach($links as $link)
                                 @php $name = trim(($link->prenom ?? '') . ' ' . ($link->nom ?? '')); @endphp
                                 <tr>
+                                    <td class="col-check">@if($link->telephone)<input type="checkbox" class="form-check-input" name="link_ids[]" value="{{ $link->id }}" form="smsBulkForm" data-link-check aria-label="Sélectionner {{ $name ?: $link->email_destinataire }}">@endif</td>
                                     <td class="col-meta">
                                         <div class="ui-person">
                                             <span class="ui-avatar">{{ strtoupper(mb_substr($name ?: $link->email_destinataire, 0, 1)) }}</span>
@@ -153,6 +181,10 @@
                                             <span class="ui-sub mt-1">{{ $link->utilise_le?->format('d/m H:i') }}</span>
                                         @else
                                             <span class="ui-pill dot warning">Envoyé</span>
+                                        @endif
+                                        @if($link->sms_status)
+                                            @php [$smsLabel, $smsTone] = $smsLabels[$link->sms_status] ?? [$link->sms_status, '']; @endphp
+                                            <span class="ui-pill {{ $smsTone }} mt-1" @if($link->sms_sent_at) title="Envoyé le {{ $link->sms_sent_at->format('d/m/Y H:i') }}" @endif><i class="bi bi-chat-dots"></i>{{ $smsLabel }}</span>
                                         @endif
                                     </td>
                                     <td>
@@ -321,8 +353,41 @@
                         </div>
 
                         <div class="mt-3">
+                            <span class="form-label d-block">Envoyer par</span>
+                            <div class="channel-seg" role="radiogroup" aria-label="Canal d’envoi">
+                                <input type="radio" name="channel" id="ch-email" value="email" @checked($oldChannel === 'email')><label for="ch-email"><i class="bi bi-envelope me-1"></i>Email</label>
+                                <input type="radio" name="channel" id="ch-sms" value="sms" @checked($oldChannel === 'sms') @disabled($smsCredits < 1)><label for="ch-sms"><i class="bi bi-chat-dots me-1"></i>SMS</label>
+                                <input type="radio" name="channel" id="ch-both" value="both" @checked($oldChannel === 'both') @disabled($smsCredits < 1)><label for="ch-both">Email + SMS</label>
+                            </div>
+                            <div class="form-text">
+                                {{ number_format($smsCredits, 0, ',', ' ') }} crédit(s) SMS disponible(s) · 1 SMS = 1 crédit.
+                                @if($smsCredits < 1) <a href="{{ route('saas.communications') }}">Recharger pour envoyer par SMS</a>@endif
+                            </div>
+                        </div>
+
+                        <div class="sms-panel" data-sms-panel @if(!in_array($oldChannel, ['sms', 'both'], true)) hidden @endif>
+                            <div class="sms-head">
+                                <label for="sms_template" class="form-label mb-0">Texte du SMS</label>
+                                <span class="sms-count" data-sms-count></span>
+                            </div>
+                            <textarea class="form-control" id="sms_template" name="sms_template" rows="3" maxlength="480" data-sms-template>{{ old('sms_template', $smsTemplate) }}</textarea>
+                            <div class="sms-vars" aria-label="Insérer une information">
+                                @foreach(['prenom' => 'Prénom', 'evenement' => 'Événement', 'date' => 'Date', 'heure' => 'Heure', 'lieu' => 'Lieu', 'structure' => 'Structure', 'lien' => 'Lien'] as $var => $label)
+                                    <button type="button" data-sms-var="{{ $var }}">+ {{ $label }}</button>
+                                @endforeach
+                            </div>
+                            <div class="small text-muted">Aperçu pour un invité :</div>
+                            <div class="sms-preview" data-sms-preview></div>
+                            <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between mt-2">
+                                <label class="form-check small m-0"><input class="form-check-input" type="checkbox" name="save_sms_template" value="1"> Enregistrer ce texte pour mes prochains envois</label>
+                                <button type="button" class="ui-btn ui-btn-soft ui-btn-sm" data-sms-reset>Revenir au modèle proposé</button>
+                            </div>
+                            <div class="form-text">Le SMS est limité à 159 caractères (1 crédit). Les caractères spéciaux sont adaptés automatiquement et le titre est raccourci si besoin ; le lien n’est jamais coupé.</div>
+                        </div>
+
+                        <div class="mt-3">
                             <label for="message" class="form-label">Message personnalisé <span class="text-muted fw-normal">(facultatif)</span></label>
-                            <textarea class="form-control @error('message') is-invalid @enderror" id="message" name="message" rows="3" placeholder="Votre message sera ajouté dans l’email.">{{ old('message') }}</textarea>
+                            <textarea class="form-control @error('message') is-invalid @enderror" id="message" name="message" rows="3" placeholder="Votre message sera ajouté dans l’email (pas dans le SMS).">{{ old('message') }}</textarea>
                             @error('message')<div class="invalid-feedback">{{ $message }}</div>@enderror
                         </div>
 
@@ -347,6 +412,79 @@
 
 @push('scripts')
 <script>
+    /* ---- Éditeur SMS : compteur, aperçu, variables, envoi partiel selon les crédits ---- */
+    (() => {
+        const form = document.getElementById('sendLinkForm');
+        if (!form) return;
+        const credits = {{ (int) $smsCredits }};
+        const vars = @json($smsVars);
+        const defaultTemplate = @json($smsDefault);
+        const panel = form.querySelector('[data-sms-panel]');
+        const area = form.querySelector('[data-sms-template]');
+        const preview = form.querySelector('[data-sms-preview]');
+        const counter = form.querySelector('[data-sms-count]');
+        // Même conversion que le serveur (SmsText) : caractères hors alphabet SMS standard.
+        const map = { 'ê':'e','ë':'e','Ê':'E','Ë':'E','È':'E','â':'a','á':'a','ã':'a','Â':'A','À':'A','Á':'A','î':'i','ï':'i','í':'i','Î':'I','Ï':'I','ô':'o','ó':'o','õ':'o','Ô':'O','û':'u','ú':'u','Û':'U','Ù':'U','ç':'c','ÿ':'y','œ':'oe','Œ':'OE','’':"'",'‘':"'",'´':"'",'`':"'",'“':'"','”':'"','«':'"','»':'"','–':'-','—':'-','…':'...','•':'-','·':'-' };
+        const gsm = (t) => t.replace(/[^\u0000-\u007F]/g, (c) => map[c] ?? ('éèùìòÇØøÅåÆæßÉÄÖÑÜäöñüà£¥§¿¡€'.includes(c) ? c : '')).replace(/ {2,}/g, ' ').trim();
+        const len = (t) => [...t].reduce((n, c) => n + ('^{}\\[~]|€'.includes(c) ? 2 : 1), 0);
+        const channel = () => form.querySelector('input[name="channel"]:checked')?.value || 'email';
+        const refresh = () => {
+            panel.hidden = !['sms', 'both'].includes(channel());
+            const text = gsm(area.value.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)));
+            preview.textContent = text;
+            const n = len(text);
+            counter.textContent = n + ' / 159' + (n > 159 ? ' · sera raccourci' : '');
+            counter.classList.toggle('is-over', n > 159);
+        };
+        area.addEventListener('input', refresh);
+        form.querySelectorAll('input[name="channel"]').forEach((i) => i.addEventListener('change', refresh));
+        form.querySelectorAll('[data-sms-var]').forEach((b) => b.addEventListener('click', () => {
+            const token = '{' + b.dataset.smsVar + '}', at = area.selectionStart ?? area.value.length;
+            area.value = area.value.slice(0, at) + token + area.value.slice(area.selectionEnd ?? at);
+            area.focus(); area.selectionStart = area.selectionEnd = at + token.length; refresh();
+        }));
+        form.querySelector('[data-sms-reset]').addEventListener('click', () => { area.value = defaultTemplate; refresh(); });
+        refresh();
+
+        // Nombre d'invités qui recevront un SMS (avec numéro), lu dans le formulaire ou le fichier CSV.
+        const smsRecipients = async () => {
+            if (currentMethod !== 'csv') return document.getElementById('telephone').value.trim() ? 1 : 0;
+            const file = document.getElementById('csv_file').files[0];
+            if (!file) return 0;
+            const rows = (await file.text()).split(/\r?\n/).filter((r) => r.trim());
+            const head = rows[0].toLowerCase().split(',').map((h) => h.trim());
+            const col = head.indexOf('telephone');
+            if (col < 0) return 0;
+            return rows.slice(1).filter((r) => (r.split(',')[col] || '').trim()).length;
+        };
+        let confirmed = false;
+        form.addEventListener('submit', async (event) => {
+            if (confirmed || !['sms', 'both'].includes(channel())) return;
+            event.preventDefault();
+            const wanted = await smsRecipients();
+            if (wanted > credits && window.appConfirm) {
+                const ok = await window.appConfirm({
+                    title: 'Crédits SMS insuffisants',
+                    message: `Vous avez ${credits} crédit(s) SMS : seuls ${credits} invité(s) sur ${wanted} recevront le SMS.` + (channel() === 'both' ? ' Tous recevront l’email.' : '') + ' Vous pourrez envoyer le SMS aux autres après une recharge, depuis « SMS non reçus ».',
+                    confirmLabel: 'Envoyer quand même', tone: 'primary',
+                });
+                if (!ok) return;
+            }
+            confirmed = true;
+            form.requestSubmit();
+        });
+    })();
+
+    /* ---- Sélection des invités pour l'envoi groupé du SMS ---- */
+    (() => {
+        const bar = document.getElementById('smsBulkForm');
+        if (!bar) return;
+        const checks = [...document.querySelectorAll('[data-link-check]')];
+        const sync = () => { const n = checks.filter((c) => c.checked).length; bar.hidden = n === 0; bar.querySelector('[data-bulk-count]').textContent = n; };
+        checks.forEach((c) => c.addEventListener('change', sync));
+        document.querySelector('[data-check-all]')?.addEventListener('change', (e) => { checks.forEach((c) => { c.checked = e.target.checked; }); sync(); });
+    })();
+
     let currentMethod = 'manual';
 
     function switchInputMethod(method) {

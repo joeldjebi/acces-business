@@ -6,10 +6,10 @@
 @php
     $reminderEnabled = (bool) old('enabled', $reminderSettings['enabled'] ?? true);
     $reminderTime = old('time', $reminderSettings['time'] ?? '08:00');
+    $reminderChannel = old('channel', $reminderSettings['channel'] ?? 'email');
     $channelIcons = ['sms' => 'bi-chat-dots', 'whatsapp' => 'bi-whatsapp', 'email' => 'bi-envelope'];
-    $operatorIcons = ['orange_money' => 'bi-phone', 'mtn_money' => 'bi-phone', 'moov_money' => 'bi-phone', 'wave' => 'bi-water', 'card' => 'bi-credit-card-2-front', 'bank_transfer' => 'bi-bank'];
     $selectedPackage = old('package_id', $packages->first()?->id);
-    $purchaseErrors = $errors->hasAny(['package_id', 'quantity', 'payment_operator', 'payment_phone']);
+    $purchaseErrors = $errors->hasAny(['package_id', 'quantity']);
     $reminderErrors = $errors->hasAny(['time', 'enabled']);
 @endphp
 
@@ -57,17 +57,19 @@
     .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .presets button { background: var(--app-soft); border: 0; border-radius: 99px; color: var(--app-ink); font-size: .74rem; font-weight: 600; padding: 4px 10px; }
     .presets button:hover { background: rgba(0, 0, 0, .1); }
-    .ops { display: grid; gap: 8px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    .op { cursor: pointer; margin: 0; position: relative; }
-    .op input { opacity: 0; pointer-events: none; position: absolute; }
-    .op span { align-items: center; border: 1px solid var(--app-field-line); border-radius: 10px; color: var(--app-text); display: flex; flex-direction: column; font-size: .74rem; font-weight: 600; gap: 4px; padding: 9px 6px; text-align: center; transition: border-color .2s, box-shadow .2s; }
-    .op span i { color: var(--app-gold); font-size: .95rem; }
-    .op input:checked + span { border-color: var(--app-gold); box-shadow: 0 0 0 1px var(--app-gold); color: var(--app-ink); }
     .total { align-items: center; border-top: 1px solid var(--app-line); display: flex; justify-content: space-between; margin-top: 18px; padding-top: 16px; }
     .total span { color: var(--app-muted); font-size: .84rem; }
     .total strong { color: var(--app-ink); font-size: 1.35rem; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.03em; }
     .pay-note { color: var(--app-muted); font-size: .74rem; line-height: 1.45; margin-top: 10px; }
 
+    .sms-tpl { border-top: 1px solid var(--app-line); padding: 16px 24px; }
+    .sms-tpl:first-of-type { border-top: 0; }
+    .sms-tpl-head { align-items: center; display: flex; gap: 8px; margin-bottom: 8px; }
+    .sms-tpl-head strong { font-size: .92rem; }
+    .sms-tpl-count { color: var(--app-muted); font-size: .78rem; font-variant-numeric: tabular-nums; margin-left: auto; }
+    .sms-tpl-count.is-over { color: var(--app-orange); }
+    .sms-tpl-preview { background: var(--app-soft); border-radius: 16px 16px 16px 4px; font-size: .84rem; line-height: 1.4; margin-top: 8px; padding: 9px 12px; word-break: break-word; }
+    .sms-tpl-actions { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-top: 10px; }
     @media (max-width: 1099.98px) { .comm-grid { grid-template-columns: 1fr; } }
     @media (max-width: 767.98px) { .balances { grid-template-columns: 1fr; } .reminder { grid-template-columns: 1fr; } }
 </style>
@@ -106,7 +108,7 @@
                         <div>
                             <div>
                                 <h2 class="h6 mb-1" style="font-weight: 650">Relances automatiques</h2>
-                                <p class="text-muted small mb-1">Chaque jour à l’heure choisie, les invités qui n’ont pas encore répondu reçoivent un rappel.</p>
+                                <p class="text-muted small mb-1">Chaque jour à l’heure choisie, les invités qui n’ont pas encore répondu reçoivent un rappel. Par SMS, 1 crédit par relance, dans la limite de vos crédits.</p>
                                 <span class="reminder-state {{ $reminderEnabled ? 'text-success' : 'text-muted' }}" data-reminder-state>{{ $reminderEnabled ? 'Activées · tous les jours à ' . $reminderTime : 'Désactivées' }}</span>
                             </div>
                         </div>
@@ -115,6 +117,11 @@
                                 <input class="form-check-input" type="checkbox" role="switch" id="reminder_enabled" name="enabled" value="1" @checked($reminderEnabled) aria-label="Activer les relances">
                             </div>
                             <input id="reminder_time" type="time" name="time" class="form-control @error('time') is-invalid @enderror" value="{{ $reminderTime }}" required aria-label="Heure des relances">
+                            <select name="channel" class="form-select" style="width:auto" aria-label="Canal des relances">
+                                @foreach(['email' => 'Par email', 'sms' => 'Par SMS', 'both' => 'Email + SMS'] as $value => $label)
+                                    <option value="{{ $value }}" @selected($reminderChannel === $value)>{{ $label }}</option>
+                                @endforeach
+                            </select>
                             <button class="ui-btn ui-btn-primary ui-btn-sm" type="submit">Enregistrer</button>
                         </div>
                         @if($reminderErrors)<div class="text-danger small">{{ $errors->first('time') ?: $errors->first('enabled') }}</div>@endif
@@ -127,7 +134,7 @@
                 @if($invoices->isNotEmpty())
                     <div class="table-responsive">
                         <table class="ui-table">
-                            <thead><tr><th>Date</th><th>Canal</th><th>Quantité</th><th>Paiement</th><th class="text-end">Montant</th></tr></thead>
+                            <thead><tr><th>Date</th><th>Canal</th><th>Quantité</th><th>Statut</th><th class="text-end">Montant</th></tr></thead>
                             <tbody>
                                 @foreach($invoices as $invoice)
                                     @php $meta = $invoice->metadata ?? []; @endphp
@@ -135,7 +142,11 @@
                                         <td>{{ optional($invoice->paid_at ?? $invoice->created_at)->format('d/m/Y') }}<span class="ui-sub">{{ optional($invoice->paid_at ?? $invoice->created_at)->format('H:i') }}</span></td>
                                         <td>{{ $channels[$meta['channel'] ?? ''] ?? '—' }}</td>
                                         <td style="font-variant-numeric: tabular-nums">{{ number_format((int) ($meta['quantity'] ?? 0), 0, ',', ' ') }}</td>
-                                        <td>{{ $meta['payment_operator_label'] ?? '—' }}</td>
+                                        <td>
+                                            @php [$statusLabel, $statusTone] = ['paid' => ['Payé', 'success'], 'pending' => ['En attente', 'warning'], 'failed' => ['Échoué', 'danger']][$invoice->status] ?? [ucfirst($invoice->status), '']; @endphp
+                                            <span class="ui-pill dot {{ $statusTone }}">{{ $statusLabel }}</span>
+                                            @if($invoice->status === 'pending' && !empty($meta['checkout_link']))<a href="{{ $meta['checkout_link'] }}" class="d-block small mt-1">Payer</a>@else<span class="ui-sub">{{ $meta['payment_operator_label'] ?? '' }}</span>@endif
+                                        </td>
                                         <td class="text-end fw-semibold" style="font-variant-numeric: tabular-nums">{{ number_format($invoice->amount, 0, ',', ' ') }} {{ $invoice->currency }}</td>
                                     </tr>
                                 @endforeach
@@ -145,6 +156,31 @@
                 @else
                     <div class="ui-empty"><i class="bi bi-receipt"></i><strong>Aucun achat</strong>Vos rechargements apparaîtront ici.</div>
                 @endif
+            </section>
+
+            <section class="ui-card" id="sms-templates">
+                <div class="ui-card-head has-border"><div><h2>Modèles SMS</h2><p>Un modèle est toujours proposé ; adaptez-le si vous le souhaitez. 159 caractères maximum, soit 1 crédit par SMS.</p></div></div>
+                @foreach($smsTemplates as $type => $tpl)
+                    <form method="POST" action="{{ route('saas.communications.sms-templates.update') }}" class="sms-tpl" data-sms-tpl>
+                        @csrf
+                        @method('PUT')
+                        <input type="hidden" name="type" value="{{ $type }}">
+                        <div class="sms-tpl-head">
+                            <strong>{{ $tpl['label'] }}</strong>
+                            <span class="ui-pill {{ $tpl['customized'] ? 'info' : '' }}">{{ $tpl['customized'] ? 'Personnalisé' : 'Modèle proposé' }}</span>
+                            <span class="sms-tpl-count" data-count></span>
+                        </div>
+                        <textarea class="form-control" name="template" rows="2" maxlength="480" data-text data-default="{{ $tpl['default'] }}">{{ $tpl['current'] }}</textarea>
+                        <div class="sms-tpl-preview" data-preview></div>
+                        <div class="sms-tpl-actions">
+                            <span class="form-text m-0">Variables : {prenom} {evenement} {date} {heure} {lieu} {structure} {lien}{{ $type === 'scanner_access' ? ' {telephone} {mot_de_passe}' : '' }}</span>
+                            <div class="d-flex gap-2">
+                                @if($tpl['customized'])<button type="submit" name="reset" value="1" class="ui-btn ui-btn-soft ui-btn-sm">Revenir au modèle proposé</button>@endif
+                                <button type="submit" class="ui-btn ui-btn-primary ui-btn-sm">Enregistrer</button>
+                            </div>
+                        </div>
+                    </form>
+                @endforeach
             </section>
         </div>
 
@@ -176,21 +212,9 @@
                         <div class="presets" data-presets></div>
                         <div class="form-text" data-min-hint></div>
                     </div>
-                    <div class="mb-3">
-                        <span class="form-label d-block">Moyen de paiement</span>
-                        <div class="ops">
-                            @foreach($paymentOperators as $key => $operator)
-                                <label class="op"><input type="radio" name="payment_operator" value="{{ $key }}" @checked(old('payment_operator') === $key) required><span><i class="bi {{ $operatorIcons[$key] ?? 'bi-wallet2' }}"></i>{{ $operator }}</span></label>
-                            @endforeach
-                        </div>
-                    </div>
-                    <div>
-                        <label class="form-label" for="payment_phone">Numéro ou référence de paiement</label>
-                        <input class="form-control @error('payment_phone') is-invalid @enderror" id="payment_phone" name="payment_phone" value="{{ old('payment_phone') }}" placeholder="+225 07 00 00 00 00" inputmode="tel" required>
-                    </div>
                     <div class="total"><span>Total à régler</span><strong data-total>—</strong></div>
-                    <button type="submit" class="ui-btn ui-btn-primary w-100 mt-3">Acheter les crédits</button>
-                    <p class="pay-note">Le règlement est enregistré manuellement : aucune somme n’est débitée automatiquement depuis cette page. Les crédits sont ajoutés immédiatement à votre solde.</p>
+                    <button type="submit" class="ui-btn ui-btn-primary w-100 mt-3"><i class="bi bi-lock"></i>Payer</button>
+                    <p class="pay-note">Paiement sécurisé par FineoPay : Orange Money, MTN Money, Moov Money ou Wave. Les crédits sont ajoutés dès la confirmation du paiement.</p>
                 </form>
             @else
                 <div class="ui-empty"><i class="bi bi-box"></i><strong>Aucun package disponible</strong>Contactez l’administration de la plateforme.</div>
@@ -201,6 +225,26 @@
 @endsection
 
 @push('scripts')
+<script>
+    (() => {
+        const vars = @json($smsSample);
+        const map = { 'ê':'e','ë':'e','Ê':'E','Ë':'E','È':'E','â':'a','á':'a','ã':'a','Â':'A','À':'A','Á':'A','î':'i','ï':'i','í':'i','Î':'I','Ï':'I','ô':'o','ó':'o','õ':'o','Ô':'O','û':'u','ú':'u','Û':'U','Ù':'U','ç':'c','ÿ':'y','œ':'oe','Œ':'OE','’':"'",'‘':"'",'´':"'",'`':"'",'“':'"','”':'"','«':'"','»':'"','–':'-','—':'-','…':'...','•':'-','·':'-' };
+        const gsm = (t) => t.replace(/[^\u0000-\u007F]/g, (c) => map[c] ?? ('éèùìòÇØøÅåÆæßÉÄÖÑÜäöñüà£¥§¿¡€'.includes(c) ? c : '')).replace(/ {2,}/g, ' ').trim();
+        const len = (t) => [...t].reduce((n, c) => n + ('^{}\\[~]|€'.includes(c) ? 2 : 1), 0);
+        document.querySelectorAll('[data-sms-tpl]').forEach((form) => {
+            const area = form.querySelector('[data-text]'), preview = form.querySelector('[data-preview]'), count = form.querySelector('[data-count]');
+            const refresh = () => {
+                const text = gsm(area.value.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)));
+                preview.textContent = text;
+                const n = len(text);
+                count.textContent = n + ' / 159' + (n > 159 ? ' · sera raccourci' : '');
+                count.classList.toggle('is-over', n > 159);
+            };
+            area.addEventListener('input', refresh);
+            refresh();
+        });
+    })();
+</script>
 <script>
     (() => {
         const toggle = document.getElementById('reminder_enabled');
@@ -257,18 +301,11 @@
         let purchaseConfirmed = false;
         form.addEventListener('submit', async (event) => {
             if (purchaseConfirmed) return;
-            const phone = form.querySelector('#payment_phone');
-            const operator = form.querySelector('input[name="payment_operator"]:checked');
             const tooFew = Number(qty.value) < Number(qty.min);
-            phone.classList.toggle('is-invalid', !phone.value.trim());
             qty.classList.toggle('is-invalid', tooFew);
-            if (!selected() || !operator || !phone.value.trim() || tooFew) {
-                event.preventDefault();
-                if (!operator) form.querySelector('.ops').scrollIntoView({ behavior: 'smooth', block: 'center' });
-                return;
-            }
             event.preventDefault();
-            const ok = await window.appConfirm({ title: 'Confirmer l’achat ?', message: `${fmt.format(qty.value)} crédits pour ${totalEl.textContent}.`, confirmLabel: 'Acheter', tone: 'primary' });
+            if (!selected() || tooFew) return;
+            const ok = await window.appConfirm({ title: 'Payer ' + totalEl.textContent + ' ?', message: `${fmt.format(qty.value)} crédits. Vous allez être redirigé vers la page de paiement sécurisée FineoPay.`, confirmLabel: 'Continuer', tone: 'primary' });
             if (!ok) return;
             purchaseConfirmed = true;
             form.querySelector('[type="submit"]').disabled = true;

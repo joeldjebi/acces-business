@@ -176,28 +176,9 @@
             google?.classList.add('is-secondary');
         }
 
-        const downloadUrl = @json(route('invitation.download', ['token' => $invitationToken]));
+        // Pas de téléchargement automatique : la carte se télécharge uniquement au clic sur le bouton.
         const downloadStatus = document.getElementById('download-status');
         const downloadBtn = document.getElementById('download-btn');
-        let downloadAttempted = false;
-
-        function triggerDownload() {
-            if (downloadAttempted) return;
-            downloadAttempted = true;
-            if (downloadStatus) downloadStatus.style.display = 'inline';
-
-            const iframe = document.createElement('iframe');
-            iframe.style.display = 'none';
-            iframe.src = downloadUrl;
-            document.body.appendChild(iframe);
-
-            setTimeout(function () {
-                iframe.remove();
-                if (downloadStatus) downloadStatus.textContent = 'Téléchargement lancé.';
-            }, 5000);
-        }
-
-        setTimeout(triggerDownload, 1200);
 
         downloadBtn?.addEventListener('click', function () {
             if (downloadStatus) {

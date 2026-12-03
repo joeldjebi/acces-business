@@ -17,10 +17,17 @@ class UserController extends Controller
      */
     public function index()
     {
-        $users = User::where('organization_id', auth()->user()->organization_id)
+        $organizationId = auth()->user()->organization_id;
+        $users = User::where('organization_id', $organizationId)
+            ->where('role', '!=', 'scanner')
             ->orderBy('created_at', 'desc')
             ->get();
-        return view('users.index', compact('users'));
+        // Agents d'accueil, gérés à part (pas d'accès à la console).
+        $scanners = User::where('organization_id', $organizationId)->where('role', 'scanner')->withCount('scannerEvents')->orderBy('name')->get();
+        $upcomingEvents = \App\Models\Event::where('organization_id', $organizationId)->whereDate('date_debut', '>=', now()->subDay()->toDateString())->orderBy('date_debut')->get(['id', 'titre', 'date_debut']);
+        $smsCredits = \App\Support\SmsCredits::remaining(auth()->user()->organization);
+
+        return view('users.index', compact('users', 'scanners', 'upcomingEvents', 'smsCredits'));
     }
 
     /**

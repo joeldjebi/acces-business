@@ -25,7 +25,7 @@
     $registrationsCount = (int) $responses->sum();
     $confirmedRegistrations = (int) collect($confirmedStatuses)->sum(fn ($s) => $responses[$s] ?? 0);
     $accessLinksCount = EventAccessLink::forOrganization($organizationId)->count();
-    $usersCount = \App\Models\User::where('organization_id', $organizationId)->count();
+    $usersCount = \App\Models\User::where('organization_id', $organizationId)->where('role', '!=', 'scanner')->count();
     $confirmationRate = $registrationsCount > 0 ? round($confirmedRegistrations / $registrationsCount * 100) : 0;
 
     // Daily series over the last 90 days

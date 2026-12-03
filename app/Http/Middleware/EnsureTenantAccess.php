@@ -13,6 +13,11 @@ class EnsureTenantAccess
     {
         $user = $request->user();
 
+        // Les agents d'accueil n'ont accès qu'à leur espace de scan.
+        if ($user?->isScanner()) {
+            return redirect()->route('scan.index');
+        }
+
         if ($user?->isPlatformAdmin()) {
             abort(403, 'Cette page est réservée aux organisations. Utilisez la console plateforme.');
         }

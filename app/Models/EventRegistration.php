@@ -58,6 +58,13 @@ class EventRegistration extends Model
         'thank_you_sms_sent_at',
         'thank_you_sms_status',
         'thank_you_sms_error',
+        'payment_status',
+        'payment_amount',
+        'payment_reference',
+        'payment_transaction',
+        'payment_channel',
+        'paid_at',
+        'pending_response',
     ];
 
     protected $casts = [
@@ -77,6 +84,9 @@ class EventRegistration extends Model
         'last_reminder_sent_at' => 'datetime',
         'reminder_count' => 'integer',
         'thank_you_sms_sent_at' => 'datetime',
+        'payment_amount' => 'integer',
+        'paid_at' => 'datetime',
+        'pending_response' => 'array',
     ];
 
     /**
@@ -213,5 +223,33 @@ class EventRegistration extends Model
     public function getNomCompletAttribute(): string
     {
         return trim(($this->prenom ?? '') . ' ' . ($this->nom ?? ''));
+    }
+
+    /**
+     * Billet payé (ou événement gratuit) : l'invité peut entrer.
+     */
+    public function hasSettledPayment(): bool
+    {
+        $this->loadMissing('event.typeTarification');
+
+        return !$this->event?->requiresPayment() || $this->payment_status === 'paid';
+    }
+
+    /**
+     * Raison du refus à l'entrée, ou null si l'invité peut entrer.
+     */
+    public function checkInRefusal(): ?string
+    {
+        if (!$this->hasSettledPayment()) {
+            return 'Billet non payé';
+        }
+
+        return match (true) {
+            in_array($this->statut_reponse, ['present', 'peut_etre'], true) => null,
+            $this->statut_reponse === 'represente' && $this->representant_statut === 'confirme' => null,
+            $this->statut_reponse === 'represente' => 'Représentant non confirmé',
+            $this->statut_reponse === 'absent' => 'A répondu « Absent »',
+            default => 'N’a pas encore confirmé sa présence',
+        };
     }
 }

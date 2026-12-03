@@ -10,7 +10,7 @@
     $representativeConfirmed = $registration->representant_statut === 'confirme';
     $representativeName = trim(($registration->representant_prenoms ?? '') . ' ' . ($registration->representant_nom ?? ''));
     $guestName = $registration->nom_complet ?: ($registration->email ?: 'Invité');
-    $canCheckIn = !$registration->checked_in_at && ($status === 'present' || $status === 'peut_etre' || ($isRepresented && $representativeConfirmed));
+    $canCheckIn = !$registration->checked_in_at && $registration->hasSettledPayment() && ($status === 'present' || $status === 'peut_etre' || ($isRepresented && $representativeConfirmed));
     $dateTime = fn ($date) => $date?->locale('fr')->translatedFormat('d M Y · H:i');
     $initials = collect(preg_split('/\s+/', trim($guestName)))->filter()->take(2)->map(fn ($part) => mb_strtoupper(mb_substr($part, 0, 1)))->implode('');
     $isAttendee = $context === 'attendee';
@@ -42,7 +42,7 @@
         'email_sent' => ['bi-envelope', ''], 'reminder_sent' => ['bi-bell', ''], 'reminder_failed' => ['bi-bell-slash', 'danger'],
         'representative_link_sent' => ['bi-link-45deg', ''], 'representative_link_failed' => ['bi-link-45deg', 'danger'],
         'representative_confirmed' => ['bi-person-check', 'success'], 'qr_scanned' => ['bi-qr-code-scan', ''],
-        'checked_in' => ['bi-door-open', 'success'], 'duplicate_checkin' => ['bi-exclamation-triangle', 'warning'],
+        'checked_in' => ['bi-door-open', 'success'], 'payment_started' => ['bi-credit-card', ''], 'payment_succeeded' => ['bi-credit-card', 'success'], 'payment_failed' => ['bi-credit-card', 'danger'], 'duplicate_checkin' => ['bi-exclamation-triangle', 'warning'],
         'checkin_rejected' => ['bi-x-circle', 'danger'], 'thank_you_sms_sent' => ['bi-chat-heart', ''], 'thank_you_sms_failed' => ['bi-chat', 'danger'],
     ];
     $activities = $registration->activities->sortByDesc('created_at');
@@ -257,6 +257,20 @@
             <div class="facts">
                 <div class="fact"><div class="fact-label">Inscrit le</div><div class="fact-value">{{ $dateTime($registration->date_inscription) ?? '—' }}</div></div>
                 <div class="fact"><div class="fact-label">Répondu le</div><div class="fact-value">{{ $dateTime($registration->date_reponse) ?? '—' }}</div></div>
+                @if($event->requiresPayment())
+                    <div class="fact">
+                        <div class="fact-label">Billet</div>
+                        <div class="fact-value">
+                            @if($registration->payment_status === 'paid')
+                                <span class="ui-pill success">Payé</span> {{ number_format((int) $registration->payment_amount, 0, ',', ' ') }} XOF
+                                <small>{{ $dateTime($registration->paid_at) }}@if($registration->payment_channel) · {{ ['orange' => 'Orange Money', 'mtn' => 'MTN Money', 'moov' => 'Moov Money', 'wave' => 'Wave', 'fineo' => 'Compte Fineo'][$registration->payment_channel] ?? $registration->payment_channel }}@endif</small>
+                            @else
+                                <span class="ui-pill {{ $registration->payment_status === 'pending' ? 'warning' : 'danger' }}">{{ ['pending' => 'Paiement en attente', 'failed' => 'Paiement échoué'][$registration->payment_status] ?? 'Non payé' }}</span>
+                                <small>{{ number_format($event->ticketAmount(), 0, ',', ' ') }} XOF · l’entrée sera refusée au check-in</small>
+                            @endif
+                        </div>
+                    </div>
+                @endif
                 <div class="fact"><div class="fact-label">Carte d’invitation</div><div class="fact-value">{{ $registration->carte_envoyee ? 'Envoyée' : 'Non envoyée' }}</div></div>
                 @if((int) $registration->reminder_count > 0)
                     <div class="fact"><div class="fact-label">Relances</div><div class="fact-value">{{ $registration->reminder_count }}@if($registration->last_reminder_sent_at)<small>Dernière le {{ $dateTime($registration->last_reminder_sent_at) }}</small>@endif</div></div>

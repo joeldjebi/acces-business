@@ -15,9 +15,15 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\SecurityHeaders::class,
         ]);
 
+        // Notification serveur à serveur de FineoPay : pas de jeton CSRF possible (sécurisée par un jeton secret).
+        $middleware->validateCsrfTokens(except: [
+            'paiements/fineopay/callback/*',
+        ]);
+
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
             'tenant' => \App\Http\Middleware\EnsureTenantAccess::class,
+            'scanner' => \App\Http\Middleware\EnsureScanner::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

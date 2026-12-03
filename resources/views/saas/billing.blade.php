@@ -107,7 +107,7 @@
                                     </td>
                                     <td class="col-hide">{{ $invoice->period_start ? $invoice->period_start->format('d/m/Y') . ' → ' . optional($invoice->period_end)->format('d/m/Y') : '—' }}</td>
                                     <td class="col-hide">{{ $meta['payment_operator_label'] ?? '—' }}<span class="ui-sub">{{ $meta['payment_phone'] ?? '' }}</span></td>
-                                    <td class="col-hide"><span class="ui-pill dot {{ $statusTone }}">{{ $statusLabel }}</span></td>
+                                    <td class="col-hide"><span class="ui-pill dot {{ $statusTone }}">{{ $statusLabel }}</span>@if($invoice->status === 'pending' && !empty($meta['checkout_link']))<a href="{{ $meta['checkout_link'] }}" class="d-block small mt-1">Payer</a>@endif</td>
                                     <td class="text-end col-amount"><span class="amount">{{ SaasPlans::formatPrice((int) $invoice->amount, $invoice->currency) }}</span></td>
                                 </tr>
                             @endforeach

@@ -207,11 +207,11 @@ class EventController extends Controller
             'invitation_experience' => 'nullable|array',
             'invitation_experience.template' => ['nullable', Rule::in(InvitationExperience::eventTemplateOptions())],
             'invitation_experience.music' => ['nullable', Rule::in(InvitationExperience::eventMusicOptions())],
+            'invitation_experience.music_title' => 'nullable|string|max:120',
         ]);
 
         $this->validateEventChronology($validated);
         $validated = $this->normalizeEventLinks($this->normalizePricing($validated));
-        $validated['invitation_experience'] = InvitationExperience::sanitizeEventChoice($validated['invitation_experience'] ?? null, auth()->user()->organization);
 
         $draft = null;
         if ($request->filled('draft_event_id')) {
@@ -221,6 +221,8 @@ class EventController extends Controller
                 ->where('statut', 'brouillon')
                 ->first();
         }
+
+        $validated['invitation_experience'] = InvitationExperience::sanitizeEventChoice($validated['invitation_experience'] ?? null, auth()->user()->organization, $draft, $request);
 
         unset($validated['draft_event_id']);
 
@@ -310,6 +312,7 @@ class EventController extends Controller
             'invitation_experience' => 'nullable|array',
             'invitation_experience.template' => ['nullable', Rule::in(InvitationExperience::eventTemplateOptions())],
             'invitation_experience.music' => ['nullable', Rule::in(InvitationExperience::eventMusicOptions())],
+            'invitation_experience.music_title' => 'nullable|string|max:120',
         ]);
 
         $validated = $this->normalizeEventLinks($this->normalizePricing($validated));
@@ -331,7 +334,7 @@ class EventController extends Controller
 
         $data = $this->draftPayload($validated, $draft);
         if (array_key_exists('invitation_experience', $validated)) {
-            $data['invitation_experience'] = InvitationExperience::sanitizeEventChoice($validated['invitation_experience'], auth()->user()->organization);
+            $data['invitation_experience'] = InvitationExperience::sanitizeEventChoice($validated['invitation_experience'], auth()->user()->organization, $draft, $request);
         }
 
         if ($request->hasFile('image')) {
@@ -642,6 +645,7 @@ class EventController extends Controller
             'invitation_experience' => 'nullable|array',
             'invitation_experience.template' => ['nullable', Rule::in(InvitationExperience::eventTemplateOptions())],
             'invitation_experience.music' => ['nullable', Rule::in(InvitationExperience::eventMusicOptions())],
+            'invitation_experience.music_title' => 'nullable|string|max:120',
         ]);
 
         $this->validateEventChronology($validated);
@@ -670,7 +674,7 @@ class EventController extends Controller
         }
 
         if (array_key_exists('invitation_experience', $validated)) {
-            $validated['invitation_experience'] = InvitationExperience::sanitizeEventChoice($validated['invitation_experience'], $event->organization);
+            $validated['invitation_experience'] = InvitationExperience::sanitizeEventChoice($validated['invitation_experience'], $event->organization, $event, $request);
         }
 
         $event->update($validated);

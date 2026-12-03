@@ -70,12 +70,18 @@
                         <button class="ui-btn ui-btn-ghost" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-lightning-charge"></i>Actions</button>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><a class="dropdown-item" href="{{ route('events.send-link', $event) }}"><i class="bi bi-send"></i>Envoyer des invitations</a></li>
-                            <li>
-                                <form method="POST" action="{{ route('events.reminders.send', $event) }}">
-                                    @csrf
-                                    <button type="submit" class="dropdown-item"><i class="bi bi-bell"></i>Relancer les invités</button>
-                                </form>
-                            </li>
+                            @php $reminderCredits = \App\Support\SmsCredits::remaining($event->organization); @endphp
+                            <li><h6 class="dropdown-header">Relancer ceux qui n’ont pas répondu</h6></li>
+                            @foreach(['email' => ['bi-envelope', 'Par email'], 'sms' => ['bi-chat-dots', 'Par SMS'], 'both' => ['bi-bell', 'Par email et SMS']] as $channel => [$icon, $label])
+                                <li>
+                                    <form method="POST" action="{{ route('events.reminders.send', $event) }}" data-confirm-title="Relancer les invités {{ \Illuminate\Support\Str::lower($label) }} ?" data-confirm="{{ $channel === 'email' ? 'Les invités qui n’ont pas répondu recevront un email de rappel.' : 'Chaque SMS consomme 1 crédit (' . $reminderCredits . ' disponible(s)). S’il en manque, seuls les premiers invités recevront le SMS.' }}" data-confirm-button="Relancer" data-confirm-tone="primary">
+                                        @csrf
+                                        <input type="hidden" name="channel" value="{{ $channel }}">
+                                        <button type="submit" class="dropdown-item" @disabled($channel !== 'email' && $reminderCredits < 1)><i class="bi {{ $icon }}"></i>{{ $label }}</button>
+                                    </form>
+                                </li>
+                            @endforeach
+                            <li><hr class="dropdown-divider"></li>
                             <li>
                                 <form method="POST" action="{{ route('events.thank-you-sms.send', $event) }}" data-confirm-title="Envoyer le SMS de remerciement ?" data-confirm="Les participants déjà enregistrés à l’entrée recevront un SMS." data-confirm-button="Envoyer" data-confirm-tone="primary">
                                     @csrf

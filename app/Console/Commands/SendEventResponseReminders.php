@@ -34,8 +34,12 @@ class SendEventResponseReminders extends Command
 
             $eligible += $registrations->count();
 
+            // Canal réglé par la structure (email, sms ou both) ; les SMS partent dans la limite des crédits.
+            $channel = ($organization->settings ?? [])['response_reminders']['channel'] ?? 'email';
+
             foreach ($registrations as $registration) {
-                if ($eventCommunicationService->sendReminder($registration, null, true)) {
+                $result = $eventCommunicationService->remind($registration, $channel, null, true);
+                if ($result['email'] === true || $result['sms'] === 'sent') {
                     $sent++;
                 }
             }
@@ -47,7 +51,8 @@ class SendEventResponseReminders extends Command
             $eligible += $links->count();
 
             foreach ($links as $link) {
-                if ($eventCommunicationService->sendLinkReminder($link, true)) {
+                $result = $eventCommunicationService->remind($link, $channel, null, true);
+                if ($result['email'] === true || $result['sms'] === 'sent') {
                     $sent++;
                 }
             }

@@ -109,6 +109,11 @@
         <div @class(['collapse', 'show' => $openComposer]) id="composerBody">
             <div class="ui-card-body pt-4">
                 <form method="POST" action="{{ route('events.registrations.communications.send', $event) }}" enctype="multipart/form-data" id="bulkCommunicationForm" data-confirm-title="Envoyer la campagne ?" data-confirm="Le message sera envoyé aux destinataires sélectionnés." data-confirm-button="Envoyer" data-confirm-tone="primary">
+                    @if(session('sms_partial'))
+                        @php $partial = session('sms_partial'); @endphp
+                        <input type="hidden" name="confirm_partial" value="1">
+                        <div class="alert alert-warning small">Vous avez <strong>{{ $partial['available'] }}</strong> crédit(s) SMS : seuls <strong>{{ $partial['available'] }}</strong> destinataire(s) sur {{ $partial['wanted'] }} recevront ce SMS. Cliquez de nouveau sur « Envoyer la campagne » pour confirmer, ou rechargez vos crédits.</div>
+                    @endif
                     @csrf
                     <div class="row g-3">
                         <div class="col-lg-4">
@@ -234,6 +239,10 @@
                                 <td class="col-hide">{{ $registration->entreprise ?: '—' }}<span class="ui-sub">{{ $registration->fonction }}</span></td>
                                 <td class="col-response">
                                     <span class="ui-pill dot {{ $responseTones[$registration->statut_reponse] ?? '' }}">{{ $responseLabels[$registration->statut_reponse] ?? 'En attente' }}</span>
+                                    @if($event->requiresPayment())
+                                        @php [$payLabel, $payTone] = ['paid' => ['Billet payé', 'success'], 'pending' => ['Paiement en attente', 'warning'], 'failed' => ['Paiement échoué', 'danger']][$registration->payment_status] ?? ['Billet non payé', 'danger']; @endphp
+                                        <span class="ui-pill {{ $payTone }} mt-1"><i class="bi bi-ticket-perforated"></i>{{ $payLabel }}</span>
+                                    @endif
                                     @if($registration->statut_reponse === 'represente')
                                         @php [$repLabel, $repTone] = $repStatus($registration); @endphp
                                         <div class="rep-box">

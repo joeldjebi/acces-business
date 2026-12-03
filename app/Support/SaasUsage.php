@@ -27,7 +27,8 @@ class SaasUsage
             'limits' => $plan['limits'],
             'usage' => [
                 'events' => Event::forOrganization($organizationId)->count(),
-                'users' => User::where('organization_id', $organizationId)->count(),
+                // Les agents d'accueil (scanners) ne comptent pas dans le forfait.
+                'users' => User::where('organization_id', $organizationId)->where('role', '!=', 'scanner')->count(),
                 'invitations' => EventAccessLink::forOrganization($organizationId)->count(),
             ],
         ];

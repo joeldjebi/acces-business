@@ -48,6 +48,12 @@ class EventAccessController extends Controller
             }
         }
 
+        // Filtre : SMS non reçus (échec, crédits insuffisants ou jamais envoyé avec un numéro)
+        if ($request->input('sms') === 'missing') {
+            $query->whereNotNull('telephone')->where('telephone', '!=', '')
+                ->where(fn ($q) => $q->whereNull('sms_status')->orWhereIn('sms_status', ['failed', 'no_credit']));
+        }
+
         // Filtre par recherche email
         if ($request->filled('search')) {
             $query->where('email_destinataire', 'like', '%' . $request->search . '%');
@@ -68,7 +74,24 @@ class EventAccessController extends Controller
         $cardDesign = $this->invitationCardService->cardDesignForEvent($event);
         $quota = SaasUsage::forOrganization($event->organization);
 
-        return view('events.send-link', compact('event', 'links', 'cardDesign', 'quota'));
+        // SMS : crédits disponibles, modèle de la structure (ou proposé) et aperçu.
+        $event->loadMissing('organization');
+        $smsCredits = \App\Support\SmsCredits::remaining($event->organization);
+        $smsTemplate = \App\Support\SmsTemplates::for($event->organization, 'invitation');
+        $smsDefault = \App\Support\SmsTemplates::default('invitation');
+        $brand = (($event->organization->settings ?? [])['branding']['brand_name'] ?? null) ?: $event->organization->name;
+        $smsVars = [
+            'structure' => $brand,
+            'prenom' => 'Marie',
+            'nom' => 'Koffi',
+            'evenement' => $event->titre,
+            'date' => $event->date_debut?->format('d/m'),
+            'heure' => $event->heure_debut ? substr($event->heure_debut, 0, 5) : '',
+            'lieu' => $event->lieu ?: $event->ville,
+            'lien' => route('invitation.short', 'Ab3xK9mQ'),
+        ];
+
+        return view('events.send-link', compact('event', 'links', 'cardDesign', 'quota', 'smsCredits', 'smsTemplate', 'smsDefault', 'smsVars'));
     }
 
     /**
@@ -89,7 +112,12 @@ class EventAccessController extends Controller
             'fonction' => 'nullable|string|max:255',
             'csv_file' => 'nullable|file|mimes:csv,txt|max:2048',
             'message' => 'nullable|string|max:1000',
+            // Canal d'envoi choisi par la structure, et modèle SMS (proposé ou modifié).
+            'channel' => ['nullable', \Illuminate\Validation\Rule::in(['email', 'sms', 'both'])],
+            'sms_template' => 'nullable|string|max:480',
+            'save_sms_template' => 'nullable|boolean',
         ]);
+        $channel = $validated['channel'] ?? 'email';
 
         // Vérifier que l'événement nécessite un lien d'accès
         if (!in_array($event->visibilite->libelle, ['Privé', 'Sur invitation'])) {
@@ -165,12 +193,20 @@ class EventAccessController extends Controller
             return redirect()->back()->withInput()->with('error', $limitError);
         }
 
-        $linksToSend = $createdLinks->merge($resends->map(fn ($contact) => $existingLinks->get(mb_strtolower($contact['email']))));
+        $linksToSend = $createdLinks->merge($resends->map(function ($contact) use ($existingLinks) {
+            $link = $existingLinks->get(mb_strtolower($contact['email']));
+            // Un numéro fourni au renvoi complète l'invitation existante (utile pour le SMS).
+            if (!empty($contact['telephone']) && $link->telephone !== $contact['telephone']) {
+                $link->update(['telephone' => $contact['telephone']]);
+            }
+
+            return $link;
+        }));
 
         $sentCount = 0;
         $errors = [];
 
-        foreach ($linksToSend as $accessLink) {
+        foreach (in_array($channel, ['email', 'both'], true) ? $linksToSend : [] as $accessLink) {
             $contact = ['email' => $accessLink->email_destinataire];
             try {
                 // Envoyer l'email avec le lien
@@ -214,16 +250,65 @@ class EventAccessController extends Controller
             }
         }
 
-        $message = $sentCount . ' invitation(s) envoyée(s)'
-            . ($resends->isNotEmpty() ? ', dont ' . $resends->count() . ' renvoi(s) à des invités déjà invités' : '') . '.';
-        if (!empty($errors)) {
-            $message .= ' Envoi impossible pour : ' . implode(', ', $errors) . '. Réessayez plus tard.';
+        // SMS : envoyés dans la limite des crédits disponibles, sans bloquer l'envoi.
+        $sms = null;
+        if (in_array($channel, ['sms', 'both'], true)) {
+            $template = trim((string) ($validated['sms_template'] ?? '')) ?: null;
+            if (!empty($validated['save_sms_template'])) {
+                \App\Support\SmsTemplates::save($event->organization, 'invitation', $template);
+            }
+            $sms = app(\App\Services\InvitationSmsService::class)->sendMany($linksToSend, $event, $template);
         }
 
-        return redirect()->back()->with(
-            empty($errors) ? 'success' : 'warning',
-            $message
-        );
+        $parts = [];
+        if (in_array($channel, ['email', 'both'], true)) {
+            $parts[] = $sentCount . ' email(s) envoyé(s)';
+        }
+        if ($sms) {
+            $parts[] = $sms['sent'] . ' SMS envoyé(s)';
+            if ($sms['no_credit']) {
+                $parts[] = $sms['no_credit'] . ' SMS non envoyé(s) faute de crédits (à renvoyer après recharge)';
+            }
+            if ($sms['no_phone']) {
+                $parts[] = $sms['no_phone'] . ' invité(s) sans numéro';
+            }
+            if ($sms['failed']) {
+                $parts[] = $sms['failed'] . ' SMS en échec';
+            }
+        }
+        $message = implode(' · ', $parts)
+            . ($resends->isNotEmpty() ? ' (dont ' . $resends->count() . ' renvoi(s) à des invités déjà invités)' : '') . '.';
+        if (!empty($errors)) {
+            $message .= ' Email impossible pour : ' . implode(', ', $errors) . '. Réessayez plus tard.';
+        }
+        $complete = empty($errors) && (!$sms || ($sms['no_credit'] + $sms['failed'] + $sms['no_phone']) === 0);
+
+        return redirect()->back()->with($complete ? 'success' : 'warning', $message);
+    }
+
+    /**
+     * Envoie (ou renvoie) le SMS d'invitation aux invités sélectionnés, par exemple après une recharge de crédits.
+     */
+    public function sendSms(Request $request, Event $event)
+    {
+        $validated = $request->validate([
+            'link_ids' => 'required|array|min:1',
+            'link_ids.*' => 'integer',
+        ], ['link_ids.required' => 'Sélectionnez au moins un invité.']);
+
+        $links = EventAccessLink::forOrganization($event->organization_id)
+            ->where('event_id', $event->id)
+            ->whereIn('id', $validated['link_ids'])
+            ->orderBy('id')
+            ->get();
+
+        $sms = app(\App\Services\InvitationSmsService::class)->sendMany($links, $event);
+        $message = $sms['sent'] . ' SMS envoyé(s)'
+            . ($sms['no_credit'] ? ' · ' . $sms['no_credit'] . ' non envoyé(s) faute de crédits' : '')
+            . ($sms['no_phone'] ? ' · ' . $sms['no_phone'] . ' sans numéro' : '')
+            . ($sms['failed'] ? ' · ' . $sms['failed'] . ' en échec' : '') . '.';
+
+        return back()->with($sms['sent'] === $links->count() ? 'success' : 'warning', $message);
     }
 
     public function destroyLink(Event $event, EventAccessLink $accessLink)

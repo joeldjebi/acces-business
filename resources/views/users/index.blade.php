@@ -104,7 +104,40 @@
             </div>
         @endif
     </section>
+
+    {{-- Agents d'accueil : scannent les invitations depuis leur téléphone, sans accès à la console --}}
+    <section class="ui-card mt-4" style="overflow: hidden">
+        <div class="ui-card-head">
+            <div><h2>Scanners</h2><p>Agents d’accueil · connexion par téléphone sur {{ route('scan.login') }} · non décomptés du forfait</p></div>
+            <button type="button" class="ui-btn ui-btn-primary ui-btn-sm" data-bs-toggle="modal" data-bs-target="#scannerModal"><i class="bi bi-person-badge"></i>Nouveau scanner</button>
+        </div>
+        @forelse($scanners as $scanner)
+            <div class="member">
+                <div class="ui-person">
+                    <span class="ui-avatar">{{ strtoupper(mb_substr($scanner->name, 0, 1)) }}</span>
+                    <div><strong>{{ $scanner->name }}</strong><small>{{ preg_replace('/^\+225/', '', (string) $scanner->phone) }}{{ $scanner->email ? ' · ' . $scanner->email : '' }}</small></div>
+                </div>
+                <div class="col-role"><span class="ui-pill info">Scanner</span>@if($scanner->must_change_password)<span class="ui-sub">Pas encore connecté</span>@endif</div>
+                <div class="member-date col-hide">{{ $scanner->scanner_events_count }} événement(s)</div>
+                <div class="ui-actions col-actions">
+                    <div class="dropdown">
+                        <button class="ui-icon-btn" type="button" data-bs-toggle="dropdown" aria-label="Renvoyer les accès" title="Renvoyer les accès"><i class="bi bi-key"></i></button>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            @foreach(['email' => 'Par email', 'sms' => 'Par SMS', 'both' => 'Par email et SMS'] as $value => $label)
+                                <li><form method="POST" action="{{ route('scanners.resend', $scanner) }}" data-confirm-title="Renvoyer les accès ?" data-confirm="Un nouveau mot de passe provisoire sera généré ; l’ancien ne fonctionnera plus." data-confirm-button="Renvoyer" data-confirm-tone="primary">@csrf<input type="hidden" name="channel" value="{{ $value }}"><button class="dropdown-item" type="submit" @disabled($value !== 'email' && $smsCredits < 1)>{{ $label }}</button></form></li>
+                            @endforeach
+                        </ul>
+                    </div>
+                    <form method="POST" action="{{ route('scanners.destroy', $scanner) }}" data-confirm-title="Supprimer {{ $scanner->name }} ?" data-confirm="Ce scanner ne pourra plus se connecter.">@csrf @method('DELETE')<button type="submit" class="ui-icon-btn danger" title="Supprimer"><i class="bi bi-trash"></i></button></form>
+                </div>
+            </div>
+        @empty
+            <div class="ui-empty"><i class="bi bi-qr-code-scan"></i><strong>Aucun scanner</strong>Créez des comptes pour vos agents d’accueil : ils scannent les invitations sans accès à la console.</div>
+        @endforelse
+    </section>
 </div>
+
+@include('partials.scanner-modal', ['events' => $upcomingEvents])
 @endsection
 
 @push('scripts')

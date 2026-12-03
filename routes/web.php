@@ -13,6 +13,7 @@ use App\Http\Controllers\PlatformLandingController;
 use App\Http\Controllers\PlatformInvitationExperienceController;
 use App\Http\Controllers\PlatformMailSettingsController;
 use App\Http\Controllers\MediaController;
+use App\Http\Controllers\FineopayController;
 use App\Http\Controllers\ProfileController;
 use Illuminate\Support\Facades\Route;
 
@@ -21,6 +22,7 @@ Route::get('/media/events/{filename}', [MediaController::class, 'eventImage'])->
 Route::get('/media/event-programmes/{filename}', [MediaController::class, 'eventProgramme'])->where('filename', '[A-Za-z0-9._-]+\.pdf')->name('media.events.programme');
 Route::get('/media/organizations/{filename}', [MediaController::class, 'organizationLogo'])->where('filename', '[A-Za-z0-9._-]+')->name('media.organizations.logo');
 Route::get('/media/music/{filename}', [MediaController::class, 'music'])->where('filename', '[A-Za-z0-9_-]+\.(mp3|m4a|aac|ogg|mp4)')->name('media.music');
+Route::get('/media/videos/{filename}', [MediaController::class, 'video'])->where('filename', '[A-Za-z0-9_-]+\.(mp4|webm|mov)')->name('media.video');
 Route::get('/media/landing/{filename}', [MediaController::class, 'landingImage'])->where('filename', '[A-Za-z0-9._-]+')->name('media.landing.image');
 
 Route::get('/', function () {
@@ -32,6 +34,30 @@ Route::get('/', function () {
 
     return view('landing', ['landing' => $landing, 'settings' => $landing->mergedSettings()]);
 })->name('landing');
+
+// Notification de paiement FineoPay (serveur à serveur, protégée par un jeton secret)
+Route::post('/paiements/fineopay/callback/{token}', [FineopayController::class, 'callback'])->name('fineopay.callback')->middleware('throttle:60,1');
+
+// Lien court des invitations envoyées par SMS
+Route::get('/i/{code}', function (string $code) {
+    $link = \App\Models\EventAccessLink::where('short_code', $code)->firstOrFail();
+
+    return redirect()->to($link->access_url);
+})->where('code', '[A-Za-z0-9]{6,12}')->name('invitation.short');
+
+// Espace des agents d'accueil (rôle « scanner ») : connexion par téléphone, scan des invitations
+Route::prefix('scan')->name('scan.')->group(function () {
+    Route::get('/connexion', [\App\Http\Controllers\ScanController::class, 'showLogin'])->name('login');
+    Route::post('/connexion', [\App\Http\Controllers\ScanController::class, 'login'])->name('login.store')->middleware('throttle:6,1');
+    Route::middleware(['auth', 'scanner'])->group(function () {
+        Route::get('/', [\App\Http\Controllers\ScanController::class, 'index'])->name('index');
+        Route::post('/deconnexion', [\App\Http\Controllers\ScanController::class, 'logout'])->name('logout');
+        Route::get('/mot-de-passe', [\App\Http\Controllers\ScanController::class, 'showPassword'])->name('password');
+        Route::put('/mot-de-passe', [\App\Http\Controllers\ScanController::class, 'updatePassword'])->name('password.update');
+        Route::get('/evenements/{event}', [\App\Http\Controllers\ScanController::class, 'show'])->name('show');
+        Route::post('/evenements/{event}/scan', [\App\Http\Controllers\ScanController::class, 'check'])->name('check')->middleware('throttle:240,1');
+    });
+});
 
 // Routes d'authentification
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
@@ -112,9 +138,11 @@ Route::middleware(['auth', 'tenant'])->group(function () {
         Route::get('/saas/plans', [SaasSettingsController::class, 'plans'])->name('saas.plans');
         Route::post('/saas/plans', [SaasSettingsController::class, 'updatePlan'])->name('saas.plans.update');
         Route::get('/saas/facturation', [SaasSettingsController::class, 'billing'])->name('saas.billing');
+        Route::get('/paiements/fineopay/retour/{invoice}', [FineopayController::class, 'return'])->name('fineopay.return');
         Route::put('/saas/facturation', [SaasSettingsController::class, 'updateBilling'])->name('saas.billing.update');
         Route::get('/saas/communications', [SaasSettingsController::class, 'communications'])->name('saas.communications');
         Route::put('/saas/communications/reminders', [SaasSettingsController::class, 'updateReminderSettings'])->name('saas.communications.reminders.update');
+        Route::put('/saas/communications/sms-templates', [SaasSettingsController::class, 'updateSmsTemplate'])->name('saas.communications.sms-templates.update');
         Route::post('/saas/communications', [SaasSettingsController::class, 'purchaseCommunicationCredits'])->name('saas.communications.purchase');
         Route::get('/saas/branding', [SaasSettingsController::class, 'branding'])->name('saas.branding');
         Route::put('/saas/branding', [SaasSettingsController::class, 'updateBranding'])->name('saas.branding.update');
@@ -141,6 +169,14 @@ Route::middleware(['auth', 'tenant'])->group(function () {
     Route::middleware('role:super_admin,admin')->group(function () {
         Route::get('/events/{event}/send-link', [EventAccessController::class, 'showSendLinkForm'])->name('events.send-link');
         Route::post('/events/{event}/send-link', [EventAccessController::class, 'sendLink'])->name('events.send-link.store');
+        Route::post('/events/{event}/send-link/sms', [EventAccessController::class, 'sendSms'])->name('events.send-link.sms');
+        // Agents d'accueil (scanners)
+        Route::get('/events/{event}/accueil', [\App\Http\Controllers\ScannerManagementController::class, 'eventTeam'])->name('events.scanners');
+        Route::post('/events/{event}/accueil', [\App\Http\Controllers\ScannerManagementController::class, 'attach'])->name('events.scanners.attach');
+        Route::delete('/events/{event}/accueil/{scanner}', [\App\Http\Controllers\ScannerManagementController::class, 'detach'])->name('events.scanners.detach');
+        Route::post('/scanners', [\App\Http\Controllers\ScannerManagementController::class, 'store'])->name('scanners.store');
+        Route::post('/scanners/{scanner}/acces', [\App\Http\Controllers\ScannerManagementController::class, 'resend'])->name('scanners.resend');
+        Route::delete('/scanners/{scanner}', [\App\Http\Controllers\ScannerManagementController::class, 'destroy'])->name('scanners.destroy');
         Route::delete('/events/{event}/send-link/{accessLink}', [EventAccessController::class, 'destroyLink'])->name('events.send-link.destroy');
         Route::get('/events/{event}/registrations', [EventRegistrationController::class, 'index'])->name('events.registrations');
         Route::post('/events/{event}/registrations/communications', [EventRegistrationController::class, 'sendBulkCommunication'])->name('events.registrations.communications.send');
@@ -167,6 +203,7 @@ Route::post('/events/{event}/verify-otp', [EventOtpController::class, 'verifyOtp
 Route::get('/events/{event}/respond', [EventRegistrationController::class, 'showResponseForm'])->name('events.respond');
 Route::post('/events/{event}/respond', [EventRegistrationController::class, 'submitResponse'])->name('events.submit-response');
 Route::get('/events/{event}/response-confirmation', [EventRegistrationController::class, 'showResponseConfirmation'])->name('events.response-confirmation');
+Route::get('/events/{event}/billet/retour/{reference}', [EventRegistrationController::class, 'ticketPaymentReturn'])->where('reference', 'TKT-[A-Za-z0-9-]+')->name('events.ticket.return');
 Route::get('/representations/{token}/confirm', [EventRegistrationController::class, 'showRepresentativeConfirmation'])->name('representations.confirm');
 Route::post('/representations/{token}/confirm', [EventRegistrationController::class, 'confirmRepresentative'])->name('representations.confirm.store');
 

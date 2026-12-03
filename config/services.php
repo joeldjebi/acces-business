@@ -72,4 +72,22 @@ return [
         'watermark_url' => env('GOOGLE_WALLET_WATERMARK_URL'),
     ],
 
+
+    'fineopay' => [
+        'base_url' => rtrim((string) env('FINEOPAY_BASE_URL', 'https://api.fineopay.com/api/v1/business/dev'), '/'),
+        'checkout_path' => env('FINEOPAY_CHECKOUT_PATH', '/checkout-link'),
+        'business_code' => env('FINEOPAY_BUSINESS_CODE'),
+        'api_key' => env('FINEOPAY_API_KEY'),
+        'callback_token' => env('FINEOPAY_CALLBACK_TOKEN'),
+    ],
+
+    // Fournisseur SMS (MTarget) : authentification HTTP Basic.
+    'mtarget' => [
+        'url' => env('MTARGET_URL', 'https://api-public-2.mtarget.fr/messages'),
+        'username' => env('MTARGET_USERNAME'),
+        'password' => env('MTARGET_PASSWORD'),
+        'sender' => env('MTARGET_SENDER'),
+        'timeout' => (int) env('MTARGET_TIMEOUT', 30),
+        'verify_ssl' => filter_var(env('MTARGET_VERIFY_SSL', true), FILTER_VALIDATE_BOOL),
+    ],
 ];

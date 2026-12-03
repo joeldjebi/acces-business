@@ -25,6 +25,8 @@ class User extends Authenticatable
         'password',
         'role',
         'organization_id',
+        'phone',
+        'must_change_password',
     ];
 
     /**
@@ -106,5 +108,17 @@ class User extends Authenticatable
     public function events(): HasMany
     {
         return $this->hasMany(Event::class);
+    }
+
+    /** Agent d'accueil : scanne les invitations des événements qui lui sont attribués. */
+    public function isScanner(): bool
+    {
+        return $this->role === 'scanner';
+    }
+
+    /** Événements sur lesquels ce scanner est autorisé. */
+    public function scannerEvents(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
+    {
+        return $this->belongsToMany(Event::class, 'event_scanner')->withTimestamps();
     }
 }
