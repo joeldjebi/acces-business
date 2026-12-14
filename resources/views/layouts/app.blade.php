@@ -412,6 +412,7 @@
                     $navItem('platform.invitation-experience.edit', 'bi-envelope-open-heart', 'Expérience d’invitation', 'platform.invitation-experience.*'),
                 ],
                 'Paramètres' => [
+                    $navItem('platform.admins.index', 'bi-person-lock', 'Administrateurs', 'platform.admins.*'),
                     $navItem('platform.mail-settings.edit', 'bi-send', 'Emails et SMS', 'platform.mail-settings.*'),
                 ],
             ]

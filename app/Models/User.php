@@ -49,7 +49,39 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'is_platform_owner' => 'boolean',
         ];
+    }
+
+    /** Champs du super administrateur de la plateforme qui ne peuvent jamais changer. */
+    public const OWNER_LOCKED = ['name', 'email', 'role', 'organization_id', 'is_platform_owner', 'phone'];
+
+    protected static function booted(): void
+    {
+        // Le super administrateur de la plateforme ne peut être ni supprimé, ni modifié (identité, rôle).
+        // Seuls son mot de passe et son jeton « se souvenir de moi » peuvent évoluer.
+        static::deleting(function (User $user) {
+            if ($user->getOriginal('is_platform_owner')) {
+                throw new \RuntimeException('Le super administrateur de la plateforme ne peut pas être supprimé.');
+            }
+        });
+
+        static::updating(function (User $user) {
+            if ($user->getOriginal('is_platform_owner') && $user->isDirty(self::OWNER_LOCKED)) {
+                throw new \RuntimeException('Le super administrateur de la plateforme ne peut pas être modifié.');
+            }
+        });
+
+        // Il n'y a qu'un seul super administrateur : le statut ne se donne pas à la création d'un compte.
+        static::creating(function (User $user) {
+            $user->is_platform_owner = false;
+        });
+    }
+
+    /** Super administrateur de la plateforme (unique, protégé). */
+    public function isPlatformOwner(): bool
+    {
+        return $this->isPlatformAdmin() && (bool) $this->is_platform_owner;
     }
 
     /**

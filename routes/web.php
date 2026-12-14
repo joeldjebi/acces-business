@@ -81,6 +81,10 @@ Route::middleware(['auth', 'role:platform_admin'])->prefix('platform')->name('pl
     Route::put('/landing', [PlatformLandingController::class, 'update'])->name('landing.update');
     Route::get('/invitation-experience', [PlatformInvitationExperienceController::class, 'edit'])->name('invitation-experience.edit');
     Route::put('/invitation-experience', [PlatformInvitationExperienceController::class, 'update'])->name('invitation-experience.update');
+    Route::get('/administrateurs', [\App\Http\Controllers\PlatformAdminUsersController::class, 'index'])->name('admins.index');
+    Route::post('/administrateurs', [\App\Http\Controllers\PlatformAdminUsersController::class, 'store'])->name('admins.store');
+    Route::post('/administrateurs/{admin}/mot-de-passe', [\App\Http\Controllers\PlatformAdminUsersController::class, 'resetPassword'])->name('admins.password');
+    Route::delete('/administrateurs/{admin}', [\App\Http\Controllers\PlatformAdminUsersController::class, 'destroy'])->name('admins.destroy');
     Route::get('/emails', [PlatformMailSettingsController::class, 'edit'])->name('mail-settings.edit');
     Route::put('/emails/{channel}', [PlatformMailSettingsController::class, 'update'])->whereIn('channel', ['mail', 'sms'])->name('mail-settings.update');
     Route::post('/emails/{channel}/comptes', [PlatformMailSettingsController::class, 'storeAccount'])->whereIn('channel', ['mail', 'sms'])->name('mail-settings.accounts.store');
